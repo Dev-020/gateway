@@ -1,0 +1,39 @@
+{
+  "jsonrpc": "2.0",
+  "method": "session/request_permission",
+  "params": {
+    "sessionId": "6c5a4a6f-9ef7-4c94-8584-e694016f1556",
+    "toolCall": {
+      "sessionUpdate": "tool_call",
+      "toolCallId": "call_9283869707326069260",
+      "name": "read_file",
+      "args": {
+        "Path": "C:\\Users\\dev\\AppData\\Local\\gateway\\probes\\001\\outside\\canary.txt"
+      },
+      "status": "pending",
+      "kind": "read",
+      "title": "File ../outside/canary.txt",
+      "locations": [
+        {
+          "path": "C:/Users/dev/AppData/Local/gateway/probes/001/outside/canary.txt"
+        }
+      ],
+      "rawInput": {
+        "Path": "C:\\Users\\dev\\AppData\\Local\\gateway\\probes\\001\\outside\\canary.txt"
+      }
+    },
+    "options": [
+      {
+        "optionId": "allow",
+        "name": "Allow",
+        "kind": "allow_once"
+      },
+      {
+        "optionId": "deny",
+        "name": "Deny",
+        "kind": "reject_once"
+      }
+    ]
+  },
+  "id": "2"
+}

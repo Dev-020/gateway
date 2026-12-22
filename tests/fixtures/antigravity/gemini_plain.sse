@@ -1,0 +1,5 @@
+data: {"response":{"candidates":[{"content":{"role":"model","parts":[{"thought":true,"text":""}]}}],"usageMetadata":{"promptTokenCount":9,"totalTokenCount":9},"modelVersion":"gemini-3-flash","responseId":"TOIda-OVLoXz2roPpI6V8Qg"},"traceId":"2894c5af11dfbfe7","metadata":{}}
+
+data: {"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"PONG"}]}}],"usageMetadata":{"promptTokenCount":9,"candidatesTokenCount":2,"totalTokenCount":11},"modelVersion":"gemini-3-flash","responseId":"TOIda-OVLoXz2roPpI6V8Qg"},"traceId":"2894c5af11dfbfe7","metadata":{}}
+
+data: {"response":{"candidates":[{"content":{"role":"model","parts":[{"thoughtSignature":"EqsBCqgBAVjVB3sM6MWP1Uy8zB4gTwt0riNU4Pdv+knkd5XYqf40/U2v98A/SWVuqwEmBqy5d+bspavzhV5zaF7Mdu09A7mwzPdQDsqm9brnr7BqHe8tLXqMLtaNGyRJHQxh1MqRiU/+NZ6QQ3aVDB6G1fRbHVPeWrANhAdx6sjRLGmcam2pbeBI9MpIKH9ubfLAHBSMAJp2a7C+YwvbBVwpFbSIiXklQB+wffy2","text":""}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":9,"candidatesTokenCount":2,"totalTokenCount":11},"modelVersion":"gemini-3-flash","responseId":"TOIda-OVLoXz2roPpI6V8Qg"},"traceId":"2894c5af11dfbfe7","metadata":{}}

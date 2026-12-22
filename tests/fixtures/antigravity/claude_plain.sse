@@ -1,0 +1,1 @@
+data: {"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"PONG"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":21,"candidatesTokenCount":5,"totalTokenCount":26},"modelVersion":"claude-sonnet-5-5-low","responseId":"resp_claude_plain"},"metadata":{}}

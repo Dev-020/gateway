@@ -1,0 +1,190 @@
+{
+  "sample": {
+    "expected": "c_a96dcafa7c63956c",
+    "request": {
+      "model": "claude-code-bridge",
+      "messages": [
+        {
+          "role": "system",
+          "content": "System prompt instructions"
+        },
+        {
+          "role": "user",
+          "content": "What is the capital of France?"
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "lookup_fact",
+            "description": "Lookup a fact",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        }
+      ],
+      "tool_choice": "auto",
+      "parallel_tool_calls": true,
+      "max_tokens": 4096
+    }
+  },
+  "minimal": {
+    "expected": "c_7f2b20b154aa43d4",
+    "request": {
+      "model": "m",
+      "messages": [
+        {
+          "role": "user",
+          "content": "hi"
+        }
+      ]
+    }
+  },
+  "parts_and_two_systems": {
+    "expected": "c_a45c9252c5ac841e",
+    "request": {
+      "model": "m",
+      "messages": [
+        {
+          "role": "system",
+          "content": "A"
+        },
+        {
+          "role": "system",
+          "content": [
+            {
+              "type": "text",
+              "text": "B"
+            },
+            {
+              "type": "image_url",
+              "image_url": {
+                "url": "x"
+              }
+            },
+            {
+              "type": "text",
+              "text": "C"
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "one"
+            },
+            {
+              "type": "image_url",
+              "image_url": {
+                "url": "y"
+              }
+            },
+            {
+              "type": "text",
+              "text": "two"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": "later"
+        },
+        {
+          "role": "user",
+          "content": "not first"
+        }
+      ]
+    }
+  },
+  "tool_sort_utf16": {
+    "expected": "c_5042ec063904f9a4",
+    "request": {
+      "model": "m",
+      "messages": [
+        {
+          "role": "user",
+          "content": "x"
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "zeta"
+          }
+        },
+        {
+          "type": "function",
+          "function": {
+            "name": "ａlpha"
+          }
+        },
+        {
+          "type": "function",
+          "function": {
+            "name": "😀emoji"
+          }
+        },
+        {
+          "type": "function",
+          "function": {
+            "name": "Alpha"
+          }
+        },
+        {
+          "type": "function",
+          "function": {
+            "name": "alpha"
+          }
+        }
+      ],
+      "max_tokens": 100
+    }
+  },
+  "null_user_content": {
+    "expected": "c_dce47ebad821951a",
+    "request": {
+      "model": "m",
+      "messages": [
+        {
+          "role": "user",
+          "content": null
+        }
+      ],
+      "max_tokens": null
+    }
+  },
+  "no_user": {
+    "expected": "c_0f2ba307e383b4bf",
+    "request": {
+      "model": "m",
+      "messages": [
+        {
+          "role": "system",
+          "content": "only system"
+        }
+      ]
+    }
+  },
+  "unicode_text": {
+    "expected": "c_18565debeb80bf96",
+    "request": {
+      "model": "m",
+      "messages": [
+        {
+          "role": "system",
+          "content": "Système ✓"
+        },
+        {
+          "role": "user",
+          "content": "日本語 ünï"
+        }
+      ],
+      "max_tokens": 8192
+    }
+  }
+}

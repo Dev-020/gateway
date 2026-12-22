@@ -1,0 +1,24 @@
+/target
+*.log
+# Local config, keys and logins, in case one is ever copied in
+/gateway.local.toml
+gateway.toml
+gateway.toml.*
+.env
+.env.*
+*.env
+auth.json
+*-accounts.json
+credentials*.json
+.credentials.json
+*.pem
+*.key
+*.bak
+*.bak-*
+*.jsonl
+# Local build settings and release files
+/.cargo/
+/dist
+# Standalone script build artifacts
+/scripts/*.exe
+/scripts/*.pdb

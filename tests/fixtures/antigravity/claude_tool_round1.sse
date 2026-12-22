@@ -1,0 +1,1 @@
+data: {"response":{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"get_weather","args":{"city":"Tokyo"},"id":"toolu_vrtx_01EruLPZiL26mELqVMtX3BGV"}}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":460,"candidatesTokenCount":52,"totalTokenCount":512},"modelVersion":"claude-sonnet-5-5-low","responseId":"resp_claude_tool_r1"},"metadata":{}}

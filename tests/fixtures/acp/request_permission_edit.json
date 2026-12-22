@@ -1,0 +1,50 @@
+{
+  "jsonrpc": "2.0",
+  "method": "session/request_permission",
+  "params": {
+    "sessionId": "6c5a4a6f-9ef7-4c94-8584-e694016f1556",
+    "toolCall": {
+      "sessionUpdate": "tool_call",
+      "toolCallId": "call_18034539920522244562",
+      "name": "write_file",
+      "args": {
+        "Content": "hello",
+        "Overwrite": true,
+        "Path": "C:\\Users\\dev\\AppData\\Local\\gateway\\probes\\001\\ws\\out.txt"
+      },
+      "status": "pending",
+      "kind": "edit",
+      "title": "File out.txt",
+      "locations": [
+        {
+          "path": "C:/Users/dev/AppData/Local/gateway/probes/001/ws/out.txt"
+        }
+      ],
+      "rawInput": {
+        "Content": "hello",
+        "Overwrite": true,
+        "Path": "C:\\Users\\dev\\AppData\\Local\\gateway\\probes\\001\\ws\\out.txt"
+      },
+      "content": [
+        {
+          "type": "diff",
+          "path": "C:\\Users\\dev\\AppData\\Local\\gateway\\probes\\001\\ws\\out.txt",
+          "newText": "hello"
+        }
+      ]
+    },
+    "options": [
+      {
+        "optionId": "allow",
+        "name": "Allow",
+        "kind": "allow_once"
+      },
+      {
+        "optionId": "deny",
+        "name": "Deny",
+        "kind": "reject_once"
+      }
+    ]
+  },
+  "id": "1"
+}

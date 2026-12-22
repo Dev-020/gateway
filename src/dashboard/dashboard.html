@@ -1,0 +1,1899 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>gateway dashboard</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--page:#18281d;--panel:#233c2c;--raised:#30523c;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--page);color:#D9ED92;font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+header{display:flex;align-items:center;gap:22px;padding:12px 24px;background:var(--panel);color:#D9ED92;border-bottom:1px solid #52B69A;flex-wrap:wrap}
+header .name{font-size:19px;font-weight:700;color:#168AAD}
+header span{display:flex;align-items:center;gap:7px}
+header .right{margin-left:auto}
+header .dot{border:0}
+nav{display:flex;gap:2px;padding:0 24px;background:var(--panel);border-bottom:1px solid #52B69A}
+nav a{padding:10px 22px;color:#99D98C;border-bottom:2px solid transparent;cursor:pointer}
+nav a.active{color:#D9ED92;border-bottom-color:#99D98C}
+.view{display:none;padding:18px 24px}
+.view.active{display:block}
+.panel{background:var(--panel);border:1px solid #52B69A;border-radius:6px;padding:14px 16px;margin-bottom:14px}
+h2{font-size:19px;font-weight:700;color:#168AAD;margin-bottom:10px}
+h3{font-size:13px;font-weight:700;color:#B5E48C;margin:12px 0 6px}
+h3 .muted{color:#99D98C}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:960px){.two{grid-template-columns:1fr}}
+.tr{display:grid;grid-template-columns:var(--cols);gap:10px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--raised)}
+.tr > div{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.th{color:#B5E48C;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #52B69A}
+.cols-flight{--cols:1fr 1.6fr 1.3fr .7fr 1fr}
+.cols-attempts{--cols:.45fr 1.3fr 1.2fr 1.4fr .7fr .8fr 1fr}
+.cols-sessions{--cols:1fr 1fr .8fr 1fr .5fr 1.5fr}
+.cols-queues{--cols:2fr 1fr 1fr}
+.cols-cooldowns{--cols:2fr 1fr 1.1fr 1fr}
+.cols-traffic{--cols:.7fr .9fr 1.3fr 1.2fr .7fr .7fr .7fr 1.4fr}
+.cols-traffic-split{--cols:.7fr 1.2fr .8fr 1.4fr}
+.cols-failures{--cols:.9fr .5fr 1fr 1.2fr}
+.rowlink{display:block;cursor:pointer}
+.rowlink .tr:hover,.tr.sel{background:var(--raised)}
+.tr.sel{box-shadow:inset 4px 0 0 #D9ED92}
+.tr.rep{border-left:4px solid #E9C46A}
+.group{padding:9px 6px 5px;display:flex;gap:10px;align-items:center;color:#99D98C;border-bottom:1px solid #52B69A;flex-wrap:wrap}
+.group b{color:#D9ED92;font-weight:600}
+.pill{display:inline-block;padding:1px 9px;border-radius:10px;font-size:12px;border:1px solid;white-space:nowrap;background:var(--page)}
+.pill.ok{color:#B5E48C;border-color:#B5E48C}
+.pill.busy{color:var(--page);background:#76C893;border-color:#76C893;font-weight:700}
+.pill.idle{color:#52B69A;border-color:#52B69A}
+.pill.warn{color:#E9C46A;border-color:#E9C46A}
+.pill.err{color:#F4978E;border-color:#F4978E}
+.muted{color:#99D98C;font-weight:400}
+.filters{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.select{border:1px solid #52B69A;background:var(--page);border-radius:4px;padding:4px 10px;color:#D9ED92;font:inherit}
+.filters .muted{margin-left:auto}
+.split{display:grid;grid-template-columns:minmax(260px,.72fr) minmax(0,1.55fr);gap:14px;align-items:start}
+@media (max-width:1180px){.split{grid-template-columns:1fr}}
+.detail{margin-bottom:0}
+.timeline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 12px;padding:8px 10px;border:1px solid var(--raised);border-radius:4px;background:var(--page)}
+.tstep{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid #52B69A;border-radius:4px;background:var(--panel);font-size:12px;flex-wrap:wrap}
+.tstep.fail{border-color:#F4978E}
+.tstep.skip{border-color:#E9C46A}
+.tstep.run{border-color:#76C893}
+.tarrow{color:#99D98C;font-weight:700}
+.detail-sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:1360px){.detail-sides{grid-template-columns:1fr}}
+.side-hdr{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#52B69A;border-bottom:1px solid var(--raised);padding-bottom:4px;margin:4px 0 8px}
+.att-card{border:1px solid #52B69A;border-radius:5px;padding:8px 10px;margin-bottom:10px;background:var(--page)}
+.att-card.fail{border-color:#F4978E}
+.att-card.skip{border-color:#E9C46A}
+.att-card.run{border-color:#76C893}
+.att-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px}
+.att-meta{font-size:12px;color:#99D98C;display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.subsec{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#99D98C;margin:6px 0 3px}
+.dhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.dhead h2{margin-bottom:10px;word-break:break-all}
+.close{color:#99D98C;cursor:pointer;white-space:nowrap}
+.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding-bottom:10px;border-bottom:1px solid #52B69A}
+label{display:block;font-size:11px;text-transform:uppercase;color:#99D98C}
+.seg{display:flex;gap:6px;margin-top:10px;align-items:center;flex-wrap:wrap}
+.seg button{border:1px solid #52B69A;background:var(--page);border-radius:4px;padding:2px 12px;color:#D9ED92;font-size:12px}
+.seg .on{background:#99D98C;border-color:#99D98C;color:var(--page);font-weight:700}
+.block{border:1px solid var(--raised);border-left:4px solid #168AAD;border-radius:4px;padding:6px 10px;margin-bottom:6px;background:var(--page)}
+.block.tool{border-left-color:#B5E48C}
+.block.rep{border-left-color:#E9C46A}
+.block.errb{border-left-color:#F4978E;margin-top:8px}
+.bt{font-size:12px;color:#99D98C;margin-bottom:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bbody{white-space:pre-wrap;word-break:break-word;line-height:1.45}
+.bbody.indented{padding-left:12px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+details.block > summary.bt{cursor:pointer;list-style:none}
+details.block > summary.bt::-webkit-details-marker{display:none}
+.errt{color:#F4978E}
+.chip{display:inline-block;margin-top:4px;margin-right:6px;border:1px dashed #52B69A;border-radius:4px;padding:1px 10px;font-size:12px;color:#99D98C}
+.finish{font-size:12px;color:#99D98C;margin-top:6px}
+.raw-json{border:1px solid var(--raised);border-radius:4px;padding:10px;margin-top:10px;background:var(--page);color:#D9ED92;font:12.5px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;overflow-x:auto}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:start}
+@media (max-width:1040px){.grid{grid-template-columns:1fr}}
+.grid .panel{margin:0;min-height:300px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--raised)}
+.kv span{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kv.kv-plain{padding:0;border-bottom:none}
+.kv-name{flex-shrink:0;white-space:nowrap}
+.agent-msg{font-size:12px;color:#99D98C;margin-top:4px;word-break:break-word}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#99D98C;flex-shrink:0}
+.dot.err{background:#F4978E}
+.meter{height:8px;border-radius:4px;background:var(--page);border:1px solid #52B69A;flex:1;margin:4px 0;overflow:hidden}
+.meter b{display:block;height:100%;background:#76C893;border-radius:4px;width:0%}
+.meter b.warn{background:#E9C46A}
+.meter b.stale{background:#52B69A;opacity:.35}
+.asof{font-size:12px;color:#99D98C;margin-top:2px}
+.sub{padding:8px 0;border-bottom:1px solid var(--raised)}
+.q{display:grid;grid-template-columns:110px 1fr 120px;gap:10px;align-items:center;font-size:12px;color:#99D98C;margin-top:4px}
+.notice{padding:8px 12px;margin-bottom:10px;border:1px solid #E9C46A;border-radius:4px;background:var(--page);color:#E9C46A;font-size:13px}
+.notice.info{border-color:#52B69A;color:#99D98C}
+.empty{padding:12px 6px;color:#99D98C}
+.locked{max-width:460px;margin:80px auto;text-align:center}
+.locked p{margin-top:8px}
+.tc-gap{margin-top:6px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="locked-view" class="panel locked">
+  <h2>gateway</h2>
+  <p class="muted">open with gateway dashboard</p>
+</div>
+
+<div id="app-shell" class="hidden">
+  <header>
+    <span class="name">gateway</span>
+    <span>Version <strong id="hdr-version">—</strong></span>
+    <span>Uptime <span id="hdr-uptime">—</span></span>
+    <span>Port <span id="hdr-port">—</span></span>
+    <span><i class="dot" id="hdr-dot"></i><span id="hdr-status">healthy</span></span>
+    <span class="right muted">refreshes every 2 s · read only</span>
+  </header>
+  <nav>
+    <a href="#now" data-tab="now" class="active">Now</a>
+    <a href="#traffic" data-tab="traffic">Traffic</a>
+    <a href="#health" data-tab="health">Health</a>
+  </nav>
+  <main>
+    <div class="view active" id="view-now">
+      <section class="panel">
+        <h2>Requests in flight</h2>
+        <div class="tbl cols-flight">
+          <div class="tr th"><div>Profile</div><div>Model</div><div>Route</div><div>Age</div><div>Status</div></div>
+          <div id="now-requests"></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Upstream attempts in flight</h2>
+        <div class="tbl cols-attempts">
+          <div class="tr th"><div>#</div><div>Target</div><div>Model</div><div>Request</div><div>Age</div><div>Bytes</div><div>Status</div></div>
+          <div id="now-attempts"></div>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Agent sessions</h2>
+        <div class="tbl cols-sessions">
+          <div class="tr th"><div>Agent</div><div>Profile</div><div>State</div><div>Idle time</div><div>Turns</div><div>Conversation</div></div>
+          <div id="now-sessions"></div>
+        </div>
+      </section>
+      <div class="two">
+        <section class="panel">
+          <h2>Conversation queues</h2>
+          <div class="tbl cols-queues">
+            <div class="tr th"><div>Conversation</div><div>Waiting</div><div>Oldest</div></div>
+            <div id="now-queues"></div>
+          </div>
+        </section>
+        <section class="panel">
+          <h2>Cooldowns</h2>
+          <div class="tbl cols-cooldowns">
+            <div class="tr th"><div>Entry</div><div>Reason</div><div>State</div><div>Time left</div></div>
+            <div id="now-cooldowns"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="view" id="view-traffic">
+      <div id="traffic-split">
+        <section class="panel" id="traffic-list-panel">
+          <h2>Requests</h2>
+          <div class="filters">
+            <select id="f-profile" class="select" aria-label="Profile filter">
+              <option value="">Profile: all</option>
+            </select>
+            <select id="f-model" class="select" aria-label="Model filter">
+              <option value="">Model: all</option>
+            </select>
+            <select id="f-status" class="select" aria-label="Status filter">
+              <option value="">Status: all</option>
+              <option value="ok">ok</option>
+              <option value="error">error</option>
+              <option value="cancelled">cancelled</option>
+            </select>
+            <select id="f-time" class="select" aria-label="Time range filter">
+              <option value="">Time range: all</option>
+              <option value="15m">Last 15 min</option>
+              <option value="1h">Last 1 hour</option>
+              <option value="24h">Last 24 hours</option>
+              <option value="today">Today (UTC)</option>
+            </select>
+            <span class="muted" id="traffic-summary"></span>
+          </div>
+          <div id="traffic-capture-banner" class="notice info hidden"></div>
+          <div id="traffic-older-banner" class="notice hidden"></div>
+          <div class="tbl cols-traffic" id="traffic-tbl">
+            <div class="tr th" id="traffic-thead"></div>
+            <div id="traffic-rows"></div>
+          </div>
+        </section>
+        <section class="panel detail hidden" id="traffic-detail-panel"></section>
+      </div>
+    </div>
+
+    <div class="view" id="view-health">
+      <div class="grid">
+        <section class="panel card"><h2>Gateway</h2><div id="health-gateway"></div></section>
+        <section class="panel card"><h2>Agents</h2><div id="health-agents"></div></section>
+        <section class="panel card"><h2>Subscriptions and quota windows</h2><div id="health-subs"></div></section>
+        <section class="panel card"><h2>Upstreams</h2><div id="health-upstreams"></div></section>
+        <section class="panel card">
+          <h2>Recent failures</h2>
+          <div class="tbl cols-failures">
+            <div class="tr th"><div>Last seen</div><div>Count</div><div>Agent</div><div>Code</div></div>
+            <div id="health-failures"></div>
+          </div>
+        </section>
+        <section class="panel card"><h2>Disk and memory</h2><div id="health-disk"></div></section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const TOKEN_KEY = 'gateway_dashboard_token';
+  const POLL_MS = 2000;
+
+  const state = {
+    token: null,
+    tab: 'now',
+    selectedId: null,
+    detailMode: 'formatted',
+    detailRecord: null,
+    detailLive: false,
+    liveRequests: [],
+    liveAttempts: [],
+    detailRepeatedIndices: new Set(),
+    detailRepeatedNames: new Set(),
+    knownProfiles: new Set(),
+    knownModels: new Set(),
+    maxMb: 200,
+    keepDays: 3,
+    pollTimer: null,
+    pollInFlight: false,
+    authenticated: false,
+  };
+
+  const el = (id) => document.getElementById(id);
+
+  function mk(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function pill(cls, text) {
+    return mk('span', 'pill ' + cls, text);
+  }
+
+  function fmtMs(ms) {
+    if (ms === null || ms === undefined) return '—';
+    if (ms < 1000) return ms + ' ms';
+    const s = ms / 1000;
+    if (s < 60) return s.toFixed(s < 10 ? 1 : 0) + ' s';
+    return fmtSec(Math.round(s));
+  }
+
+  function fmtSec(sec) {
+    if (sec === null || sec === undefined) return '—';
+    sec = Math.max(0, Math.floor(sec));
+    const d = Math.floor(sec / 86400);
+    const h = Math.floor((sec % 86400) / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    if (d > 0) return d + 'd ' + h + 'h';
+    if (h > 0) return h + 'h ' + m + 'm';
+    if (m > 0) return m + 'm ' + s + 's';
+    return s + 's';
+  }
+
+  function fmtBytes(b) {
+    if (b === null || b === undefined) return '—';
+    if (b < 1024) return b + ' B';
+    if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+    if (b < 1024 * 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + ' MB';
+    return (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+  }
+
+  function fmtTime(ts) {
+    if (!ts || typeof ts !== 'string') return '—';
+    const t = ts.indexOf('T');
+    if (t >= 0 && ts.length >= t + 9) return ts.slice(t + 1, t + 9);
+    return ts;
+  }
+
+  // "HH:MM UTC", with the date first when it is not today (UTC), for snapshot ages.
+  function fmtAsOf(ts) {
+    if (!ts || typeof ts !== 'string') return '—';
+    const t = ts.indexOf('T');
+    if (t < 0 || ts.length < t + 6) return ts;
+    const day = ts.slice(0, t);
+    const clock = ts.slice(t + 1, t + 6) + ' UTC';
+    return day === new Date().toISOString().slice(0, 10) ? clock : day.slice(5) + ' ' + clock;
+  }
+
+  function fmtReset(ts) {
+    if (!ts) return '—';
+    const ms = Date.parse(ts);
+    if (Number.isNaN(ms)) return fmtTime(ts);
+    const diff = Math.max(0, Math.floor((ms - Date.now()) / 1000));
+    return 'in ' + fmtSec(diff);
+  }
+
+  function fmtAgo(ts) {
+    if (!ts) return '—';
+    const ms = Date.parse(ts);
+    if (Number.isNaN(ms)) return fmtAsOf(ts);
+    const diff = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (diff < 60) return 'just now';
+    return fmtSec(diff) + ' ago';
+  }
+
+  function clearChildren(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function lockOut() {
+    state.authenticated = false;
+    state.token = null;
+    try { sessionStorage.removeItem(TOKEN_KEY); } catch (_) {}
+    stopPoll();
+    el('app-shell').classList.add('hidden');
+    el('locked-view').classList.remove('hidden');
+    clearChildren(el('now-requests'));
+    clearChildren(el('now-attempts'));
+    clearChildren(el('now-sessions'));
+    clearChildren(el('now-queues'));
+    clearChildren(el('now-cooldowns'));
+    clearChildren(el('traffic-rows'));
+    clearChildren(el('traffic-detail-panel'));
+    clearChildren(el('health-gateway'));
+    clearChildren(el('health-agents'));
+    clearChildren(el('health-subs'));
+    clearChildren(el('health-upstreams'));
+    clearChildren(el('health-failures'));
+    clearChildren(el('health-disk'));
+  }
+
+  function readInitialToken() {
+    const hash = location.hash || '';
+    if (hash.includes('token=')) {
+      const m = hash.match(/token=([0-9a-fA-F]{64})(?:&|$)/);
+      const view = (state.tab && state.tab !== 'now') ? '#' + state.tab : '';
+      history.replaceState(null, '', location.pathname + location.search + view);
+      if (!m) return null;
+      const tok = m[1].toLowerCase();
+      try { sessionStorage.setItem(TOKEN_KEY, tok); } catch (_) {}
+      return tok;
+    }
+    try {
+      const saved = sessionStorage.getItem(TOKEN_KEY);
+      if (saved && /^[0-9a-f]{64}$/i.test(saved)) return saved;
+    } catch (_) {}
+    return null;
+  }
+
+  async function apiGet(path) {
+    if (!state.token) throw { status: 401 };
+    const res = await fetch('/dashboard/api/' + path, {
+      method: 'GET',
+      headers: { 'Authorization': 'Bearer ' + state.token },
+      cache: 'no-store',
+    });
+    if (res.status === 401) {
+      lockOut();
+      throw { status: 401 };
+    }
+    if (!res.ok) {
+      throw { status: res.status };
+    }
+    return await res.json();
+  }
+
+  function setHeaderStatus(healthy, text) {
+    const dot = el('hdr-dot');
+    dot.className = healthy ? 'dot' : 'dot err';
+    el('hdr-status').textContent = text;
+  }
+
+  function renderHeader(health) {
+    el('hdr-version').textContent = health.version || '—';
+    el('hdr-uptime').textContent = fmtSec(health.uptime_seconds);
+    el('hdr-port').textContent = health.port != null ? String(health.port) : '—';
+    setHeaderStatus(true, 'healthy');
+  }
+
+  function renderNow(data) {
+    const reqWrap = el('now-requests');
+    const reqFrag = document.createDocumentFragment();
+    const reqs = Array.isArray(data.requests) ? data.requests : [];
+    if (reqs.length === 0) {
+      reqFrag.appendChild(mk('div', 'empty', 'No requests in flight.'));
+    } else {
+      for (const r of reqs) {
+        const row = mk('div', 'tr');
+        row.appendChild(mk('div', null, r.profile || '—'));
+        row.appendChild(mk('div', null, r.model || '—'));
+        row.appendChild(mk('div', null, r.route || '—'));
+        row.appendChild(mk('div', null, fmtMs(r.age_ms)));
+        const stCell = mk('div');
+        stCell.appendChild(pill(r.state === 'streaming' ? 'busy' : 'warn', r.state || 'waiting'));
+        row.appendChild(stCell);
+        reqFrag.appendChild(row);
+      }
+    }
+    reqWrap.replaceChildren(reqFrag);
+
+    const attWrap = el('now-attempts');
+    const attFrag = document.createDocumentFragment();
+    const atts = Array.isArray(data.attempts) ? data.attempts : [];
+    if (atts.length === 0) {
+      attFrag.appendChild(mk('div', 'empty', 'No upstream attempts in flight.'));
+    } else {
+      for (const a of atts) {
+        const row = mk('div', 'tr');
+        row.appendChild(mk('div', null, '#' + String(a.n ?? '?')));
+        row.appendChild(mk('div', null, (a.tier || '') + ' · ' + (a.name || '—')));
+        row.appendChild(mk('div', null, a.model || '—'));
+        row.appendChild(mk('div', null, a.parent || '(orphan)'));
+        row.appendChild(mk('div', null, fmtMs(a.age_ms)));
+        row.appendChild(mk('div', null, fmtBytes(a.bytes ?? 0)));
+        const stCell = mk('div');
+        stCell.appendChild(pill(a.streaming ? 'busy' : 'warn', a.streaming ? 'streaming' : 'running'));
+        row.appendChild(stCell);
+        attFrag.appendChild(row);
+      }
+    }
+    attWrap.replaceChildren(attFrag);
+
+    const sesWrap = el('now-sessions');
+    const sesFrag = document.createDocumentFragment();
+    const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+    if (sessions.length === 0) {
+      sesFrag.appendChild(mk('div', 'empty', 'No resident agent sessions.'));
+    } else {
+      for (const s of sessions) {
+        const row = mk('div', 'tr');
+        row.appendChild(mk('div', null, s.agent || '—'));
+        row.appendChild(mk('div', null, s.profile || '—'));
+        const stCell = mk('div');
+        stCell.appendChild(pill(s.state === 'busy' ? 'busy' : 'idle', s.state || 'idle'));
+        row.appendChild(stCell);
+        const idleText = (s.state === 'busy' || s.idle_seconds == null) ? '—' : 'idle for ' + fmtSec(s.idle_seconds);
+        row.appendChild(mk('div', null, idleText));
+        row.appendChild(mk('div', null, s.turns != null ? String(s.turns) : '0'));
+        row.appendChild(mk('div', null, s.conversation || '—'));
+        sesFrag.appendChild(row);
+      }
+    }
+    sesWrap.replaceChildren(sesFrag);
+
+    const qWrap = el('now-queues');
+    const qFrag = document.createDocumentFragment();
+    const queues = Array.isArray(data.queues) ? data.queues : [];
+    if (queues.length === 0) {
+      qFrag.appendChild(mk('div', 'empty', 'No queued requests.'));
+    } else {
+      for (const q of queues) {
+        const row = mk('div', 'tr');
+        const label = (q.profile ? q.profile + ' / ' : '') + (q.conversation || '—');
+        row.appendChild(mk('div', null, label));
+        row.appendChild(mk('div', null, String(q.waiting ?? 0)));
+        row.appendChild(mk('div', null, fmtMs(q.oldest_age_ms)));
+        qFrag.appendChild(row);
+      }
+    }
+    qWrap.replaceChildren(qFrag);
+
+    const cdWrap = el('now-cooldowns');
+    const cdFrag = document.createDocumentFragment();
+    const cooldowns = Array.isArray(data.cooldowns) ? data.cooldowns : [];
+    if (cooldowns.length === 0) {
+      cdFrag.appendChild(mk('div', 'empty', 'No cooldowns active.'));
+    } else {
+      for (const c of cooldowns) {
+        const row = mk('div', 'tr');
+        const isAgent = c.kind === 'agent';
+        const entry = isAgent
+          ? ('agent ' + (c.agent || ''))
+          : (c.model ? (c.chain + ' · ' + c.model) : (c.chain + ' #' + c.entry));
+        row.appendChild(mk('div', null, entry));
+        row.appendChild(mk('div', null, isAgent ? (c.code || '—') : '—'));
+        const stCell = mk('div');
+        stCell.appendChild(pill('warn', (isAgent && c.trial_in_flight) ? 'trial in flight' : 'cooling down'));
+        row.appendChild(stCell);
+        const left = (isAgent && c.trial_in_flight) ? '—' : ('ends in ' + fmtSec(c.remaining_seconds));
+        row.appendChild(mk('div', null, left));
+        cdFrag.appendChild(row);
+      }
+    }
+    cdWrap.replaceChildren(cdFrag);
+  }
+
+  function syncSelectOptions(selectEl, values, prefix) {
+    const existing = new Set();
+    for (const opt of selectEl.options) {
+      if (opt.value) existing.add(opt.value);
+    }
+    const sorted = Array.from(values).sort();
+    for (const v of sorted) {
+      if (!existing.has(v)) {
+        const opt = document.createElement('option');
+        opt.value = v;
+        opt.textContent = prefix + v;
+        selectEl.appendChild(opt);
+      }
+    }
+  }
+
+  function trafficQueryString() {
+    const params = new URLSearchParams();
+    const p = el('f-profile').value;
+    const m = el('f-model').value;
+    const st = el('f-status').value;
+    const tr = el('f-time').value;
+    if (p) params.set('profile', p);
+    if (m) params.set('model', m);
+    if (st) params.set('status', st);
+    if (tr === '15m') params.set('since', new Date(Date.now() - 15 * 60 * 1000).toISOString());
+    else if (tr === '1h') params.set('since', new Date(Date.now() - 3600 * 1000).toISOString());
+    else if (tr === '24h') params.set('since', new Date(Date.now() - 24 * 3600 * 1000).toISOString());
+    else if (tr === 'today') params.set('since', new Date().toISOString().slice(0, 10));
+    return params.toString();
+  }
+
+  function statusPill(status) {
+    if (status === 'ok') return pill('ok', 'ok');
+    if (status === 'running') return pill('busy', 'running');
+    if (status === 'error' || status === 'failed') return pill('err', status);
+    if (status === 'skipped') return pill('warn', 'skipped');
+    if (status === 'cancelled') return pill('idle', 'cancelled');
+    return pill('idle', status || '—');
+  }
+
+  function updateTrafficLayoutHeader(isSplit) {
+    const split = el('traffic-split');
+    const listPanel = el('traffic-list-panel');
+    const tbl = el('traffic-tbl');
+    const thead = el('traffic-thead');
+    const detail = el('traffic-detail-panel');
+
+    if (isSplit) {
+      split.classList.add('split');
+      listPanel.classList.add('list');
+      tbl.classList.remove('cols-traffic');
+      tbl.classList.add('cols-traffic-split');
+      detail.classList.remove('hidden');
+      const cols = ['Time', 'Model', 'Status', 'Tool calls'];
+      if (thead.children.length !== 4) {
+        const frag = document.createDocumentFragment();
+        for (const c of cols) frag.appendChild(mk('div', null, c));
+        thead.replaceChildren(frag);
+      }
+    } else {
+      split.classList.remove('split');
+      listPanel.classList.remove('list');
+      tbl.classList.remove('cols-traffic-split');
+      tbl.classList.add('cols-traffic');
+      detail.classList.add('hidden');
+      const cols = ['Time', 'Profile', 'Model', 'Answered by', 'Status', 'Duration', 'Tokens', 'Tool calls'];
+      if (thead.children.length !== 8) {
+        const frag = document.createDocumentFragment();
+        for (const c of cols) frag.appendChild(mk('div', null, c));
+        thead.replaceChildren(frag);
+      }
+    }
+  }
+
+  function renderTraffic(data) {
+    const savedX = window.scrollX;
+    const savedY = window.scrollY;
+
+    if (typeof data.max_mb === 'number') state.maxMb = data.max_mb;
+    if (typeof data.keep_days === 'number') state.keepDays = data.keep_days;
+
+    const records = Array.isArray(data.records) ? data.records : [];
+    for (const r of records) {
+      if (r.profile) state.knownProfiles.add(r.profile);
+      if (r.model) state.knownModels.add(r.model);
+    }
+    syncSelectOptions(el('f-profile'), state.knownProfiles, 'Profile: ');
+    syncSelectOptions(el('f-model'), state.knownModels, 'Model: ');
+
+    const capLabel = data.capture ? 'on' : 'off';
+    el('traffic-summary').textContent =
+      'Capture: ' + capLabel + ' · kept ' + state.keepDays + ' days · ' +
+      fmtBytes(data.size_bytes ?? 0) + ' of ' + state.maxMb + ' MB';
+
+    const capBanner = el('traffic-capture-banner');
+    if (!data.capture) {
+      capBanner.textContent = 'Traffic capture is off. Set [dashboard] capture = true in gateway.toml and restart serve to record requests.';
+      capBanner.classList.remove('hidden');
+    } else {
+      capBanner.classList.add('hidden');
+    }
+
+    const olderBanner = el('traffic-older-banner');
+    if (data.older_not_indexed) {
+      olderBanner.textContent = 'Showing only the newest ' + (data.indexed ?? 5000) + ' indexed requests. Older records on disk are not indexed or openable.';
+      olderBanner.classList.remove('hidden');
+    } else {
+      olderBanner.classList.add('hidden');
+    }
+
+    const isSplit = Boolean(state.selectedId);
+    updateTrafficLayoutHeader(isSplit);
+
+    const convMeta = new Map();
+    if (Array.isArray(data.conversations)) {
+      for (const c of data.conversations) {
+        convMeta.set((c.profile || '') + '\0' + (c.conversation || ''), c);
+      }
+    }
+
+    // Count tool call occurrences per conversation across the returned records for repeated xN badge.
+    const toolCounts = new Map();
+    for (const r of records) {
+      if (!r.conversation || !Array.isArray(r.tool_calls)) continue;
+      const gk = (r.profile || '') + '\0' + r.conversation;
+      for (const tc of r.tool_calls) {
+        const tk = gk + '\0' + tc.name + '\0' + tc.args_hash;
+        toolCounts.set(tk, (toolCounts.get(tk) || 0) + 1);
+      }
+    }
+
+    // Group records newest-first by conversation in order of most recent activity.
+    const groups = [];
+    const groupByKey = new Map();
+    for (const r of records) {
+      const gk = r.conversation ? ((r.profile || '') + '\0' + r.conversation) : '__none__';
+      let g = groupByKey.get(gk);
+      if (!g) {
+        g = { key: gk, profile: r.profile, conversation: r.conversation, rows: [] };
+        groupByKey.set(gk, g);
+        groups.push(g);
+      }
+      g.rows.push(r);
+    }
+
+    const rowsEl = el('traffic-rows');
+    const frag = document.createDocumentFragment();
+    const liveReqs = Array.isArray(state.liveRequests) ? state.liveRequests : [];
+    const liveAtts = Array.isArray(state.liveAttempts) ? state.liveAttempts : [];
+    const seenLiveParents = new Set();
+
+    if (liveReqs.length > 0 || liveAtts.length > 0) {
+      const gh = mk('div', 'group');
+      gh.appendChild(mk('b', null, 'In flight'));
+      gh.appendChild(pill('busy', 'live'));
+      frag.appendChild(gh);
+
+      for (const lr of liveReqs) {
+        if (lr.id) seenLiveParents.add(lr.id);
+        const matchingAtts = lr.id ? liveAtts.filter((a) => a.parent === lr.id) : [];
+        const activeAtt = matchingAtts[matchingAtts.length - 1] || null;
+
+        const link = mk('a', 'rowlink');
+        link.href = '#request';
+        if (lr.id) {
+          link.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            openLiveRequest(lr);
+          });
+        }
+        const row = mk('div', (lr.id && state.selectedId === lr.id) ? 'tr sel' : 'tr');
+        if (lr.id) row.dataset.id = lr.id;
+        row.appendChild(mk('div', null, 'now · ' + fmtMs(lr.age_ms)));
+        if (!isSplit) row.appendChild(mk('div', null, lr.profile || '—'));
+        row.appendChild(mk('div', null, lr.model || '—'));
+        const routeText = activeAtt
+          ? ('#' + String(activeAtt.n ?? '?') + ' ' + (activeAtt.tier || '') + '/' + (activeAtt.name || ''))
+          : (lr.route || '—');
+        if (!isSplit) row.appendChild(mk('div', null, routeText));
+        const stCell = mk('div');
+        stCell.appendChild(pill('busy', lr.state === 'streaming' ? 'streaming' : 'running'));
+        row.appendChild(stCell);
+        if (!isSplit) {
+          row.appendChild(mk('div', null, fmtMs(lr.age_ms)));
+          row.appendChild(mk('div', null, activeAtt ? fmtBytes(activeAtt.bytes ?? 0) : '—'));
+        }
+        const infoCell = mk('div');
+        infoCell.textContent = activeAtt
+          ? ('attempt #' + String(activeAtt.n ?? '?') + ' · ' + (activeAtt.name || '—') + ' (' + fmtBytes(activeAtt.bytes ?? 0) + ')')
+          : (lr.route || '—');
+        row.appendChild(infoCell);
+        link.appendChild(row);
+        frag.appendChild(link);
+      }
+
+      for (const la of liveAtts) {
+        if (la.parent && seenLiveParents.has(la.parent)) continue;
+        const link = mk('a', 'rowlink');
+        link.href = '#request';
+        if (la.parent) {
+          link.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            openLiveRequest({ id: la.parent, profile: '—', model: la.model, route: (la.tier || '') + '/' + (la.name || ''), age_ms: la.age_ms, state: la.streaming ? 'streaming' : 'waiting' });
+          });
+        }
+        const row = mk('div', (la.parent && state.selectedId === la.parent) ? 'tr sel' : 'tr');
+        row.appendChild(mk('div', null, 'now · ' + fmtMs(la.age_ms)));
+        if (!isSplit) row.appendChild(mk('div', null, '—'));
+        row.appendChild(mk('div', null, la.model || '—'));
+        if (!isSplit) row.appendChild(mk('div', null, (la.tier || '') + '/' + (la.name || '—')));
+        const stCell = mk('div');
+        stCell.appendChild(pill('busy', la.streaming ? 'streaming' : 'running'));
+        row.appendChild(stCell);
+        if (!isSplit) {
+          row.appendChild(mk('div', null, fmtMs(la.age_ms)));
+          row.appendChild(mk('div', null, fmtBytes(la.bytes ?? 0)));
+        }
+        row.appendChild(mk('div', null, 'attempt #' + String(la.n ?? '?') + ' · ' + fmtBytes(la.bytes ?? 0)));
+        link.appendChild(row);
+        frag.appendChild(link);
+      }
+    }
+
+    if (groups.length === 0 && liveReqs.length === 0 && liveAtts.length === 0) {
+      const msg = data.capture ? 'No matching captured requests.' : 'No captured requests.';
+      frag.appendChild(mk('div', 'empty', msg));
+    } else {
+      for (const g of groups) {
+        const gh = mk('div', 'group');
+        const info = g.conversation ? convMeta.get(g.key) : null;
+        gh.appendChild(mk('b', null, 'Conversation'));
+        gh.appendChild(mk('span', null, g.conversation ? g.conversation : '(none)'));
+        const reqCount = info ? info.requests : g.rows.length;
+        gh.appendChild(mk('span', 'muted', reqCount + (reqCount === 1 ? ' request' : ' requests')));
+        if (info && info.repeated) {
+          gh.appendChild(pill('warn', 'loop suspected'));
+        }
+        frag.appendChild(gh);
+
+        for (const r of g.rows) {
+          const link = mk('a', 'rowlink');
+          link.href = '#request';
+          link.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            openRequest(r.id, r);
+          });
+
+          let rowCls = 'tr';
+          if (r.repeated) rowCls += ' rep';
+          if (state.selectedId === r.id) rowCls += ' sel';
+          const row = mk('div', rowCls);
+          row.dataset.id = r.id;
+
+          const timeEl = mk('div', null, fmtTime(r.ts));
+          if (r.ts) timeEl.title = r.ts;
+          row.appendChild(timeEl);
+
+          if (!isSplit) row.appendChild(mk('div', null, r.profile || '—'));
+          row.appendChild(mk('div', null, r.model || '—'));
+          if (!isSplit) row.appendChild(mk('div', null, r.answered_by || '—'));
+
+          const stCell = mk('div');
+          stCell.appendChild(statusPill(r.status));
+          row.appendChild(stCell);
+
+          if (!isSplit) {
+            row.appendChild(mk('div', null, fmtMs(r.duration_ms)));
+            const tokText = r.usage ? (String(r.usage.prompt_tokens) + ' / ' + String(r.usage.completion_tokens)) : '—';
+            row.appendChild(mk('div', null, tokText));
+          }
+
+          const tcCell = mk('div');
+          const calls = Array.isArray(r.tool_calls) ? r.tool_calls : [];
+          if (calls.length === 0) {
+            tcCell.textContent = '—';
+          } else {
+            const names = calls.map((c) => c.name).join(', ');
+            tcCell.appendChild(document.createTextNode(names + ' '));
+            const repCall = calls.find((c) => c.repeated);
+            if (repCall) {
+              const tk = (r.profile || '') + '\0' + (r.conversation || '') + '\0' + repCall.name + '\0' + repCall.args_hash;
+              const cnt = toolCounts.get(tk) || 0;
+              tcCell.appendChild(pill('warn', cnt > 1 ? ('repeated ×' + cnt) : 'repeated'));
+            }
+          }
+          row.appendChild(tcCell);
+          link.appendChild(row);
+          frag.appendChild(link);
+        }
+      }
+    }
+    rowsEl.replaceChildren(frag);
+    if (window.scrollY !== savedY || window.scrollX !== savedX) {
+      window.scrollTo(savedX, savedY);
+    }
+  }
+
+  function isPlaceholder(v) {
+    return v && typeof v === 'object' && v.placeholder === true;
+  }
+
+  function renderPlaceholderChip(kind, ph) {
+    const label = [
+      '▣ ' + kind,
+      ph.media_type || 'binary',
+      fmtBytes(ph.bytes ?? 0),
+      ph.sha256 || '',
+    ].filter(Boolean).join(' · ');
+    return mk('span', 'chip', label);
+  }
+
+  function renderContentParts(container, content) {
+    if (typeof content === 'string') {
+      if (content.length > 0) container.appendChild(mk('div', 'bbody', content));
+      return;
+    }
+    if (isPlaceholder(content)) {
+      container.appendChild(renderPlaceholderChip('media', content));
+      return;
+    }
+    if (Array.isArray(content)) {
+      for (const part of content) {
+        if (typeof part === 'string') {
+          container.appendChild(mk('div', 'bbody', part));
+          continue;
+        }
+        if (!part || typeof part !== 'object') continue;
+        if (part.type === 'text' || part.type === 'input_text') {
+          if (part.text) container.appendChild(mk('div', 'bbody', part.text));
+        } else if (part.type === 'image_url') {
+          const ph = isPlaceholder(part.image_url?.url) ? part.image_url.url : (isPlaceholder(part.image_url) ? part.image_url : null);
+          if (ph) container.appendChild(renderPlaceholderChip('image', ph));
+          else container.appendChild(mk('span', 'chip', '▣ image · external url'));
+        } else if (part.type === 'input_audio') {
+          const ph = isPlaceholder(part.input_audio?.data) ? part.input_audio.data : null;
+          if (ph) container.appendChild(renderPlaceholderChip('audio', ph));
+          else container.appendChild(mk('span', 'chip', '▣ audio'));
+        } else if (part.type === 'file') {
+          const ph = isPlaceholder(part.file?.file_data) ? part.file.file_data : null;
+          const kind = part.file?.filename ? ('file (' + part.file.filename + ')') : 'file';
+          if (ph) container.appendChild(renderPlaceholderChip(kind, ph));
+          else container.appendChild(mk('span', 'chip', '▣ ' + kind));
+        } else {
+          container.appendChild(mk('div', 'bbody indented', JSON.stringify(part, null, 2)));
+        }
+      }
+      return;
+    }
+    if (content !== null && content !== undefined) {
+      container.appendChild(mk('div', 'bbody indented', JSON.stringify(content, null, 2)));
+    }
+  }
+
+  function renderDetail() {
+    const panel = el('traffic-detail-panel');
+    const rec = state.detailRecord;
+    if (!rec) {
+      panel.classList.add('hidden');
+      clearChildren(panel);
+      return;
+    }
+    panel.classList.remove('hidden');
+    const frag = document.createDocumentFragment();
+    const attempts = mergedAttemptsFor(rec);
+
+    const head = mk('div', 'dhead');
+    const h2 = mk('h2', null, 'Request ');
+    h2.appendChild(mk('span', 'muted', rec.id));
+    head.appendChild(h2);
+    const closeLink = mk('a', 'close', '✕ close');
+    closeLink.href = '#traffic';
+    closeLink.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      closeRequest();
+    });
+    head.appendChild(closeLink);
+    frag.appendChild(head);
+
+    const meta = mk('div', 'meta');
+    const addMeta = (lbl, valNode) => {
+      const box = mk('div');
+      box.appendChild(mk('label', null, lbl));
+      box.appendChild(valNode);
+      meta.appendChild(box);
+    };
+    addMeta('Profile', mk('span', null, rec.profile || '—'));
+    addMeta('Model', mk('span', null, rec.model || '—'));
+    addMeta('Answered by', mk('span', null, rec.answered_by || '—'));
+
+    const stWrap = mk('span');
+    stWrap.appendChild(statusPill(rec.status));
+    if (rec.http_status != null) {
+      stWrap.appendChild(mk('span', 'muted', ' ' + rec.http_status));
+    }
+    if (rec.truncated) {
+      stWrap.appendChild(document.createTextNode(' '));
+      stWrap.appendChild(pill('warn', 'truncated'));
+    }
+    addMeta('Status', stWrap);
+    addMeta('Duration', mk('span', null, fmtMs(rec.duration_ms)));
+    const tok = rec.usage ? (rec.usage.prompt_tokens + ' / ' + rec.usage.completion_tokens) : '—';
+    addMeta('Tokens in / out', mk('span', null, tok));
+    frag.appendChild(meta);
+
+    const seg = mk('div', 'seg');
+    const btnFmt = mk('button', state.detailMode === 'formatted' ? 'on' : '', 'Formatted');
+    btnFmt.type = 'button';
+    btnFmt.addEventListener('click', () => {
+      state.detailMode = 'formatted';
+      renderDetail();
+    });
+    const btnRaw = mk('button', state.detailMode === 'raw' ? 'on' : '', 'Raw JSON');
+    btnRaw.type = 'button';
+    btnRaw.addEventListener('click', () => {
+      state.detailMode = 'raw';
+      renderDetail();
+    });
+    const btnCopy = mk('button', '', 'Copy');
+    btnCopy.type = 'button';
+    btnCopy.addEventListener('click', async () => {
+      const rawText = JSON.stringify(rec, null, 2);
+      let ok = false;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(rawText);
+          ok = true;
+        } catch (_) {}
+      }
+      if (!ok) {
+        const ta = document.createElement('textarea');
+        ta.value = rawText;
+        document.body.appendChild(ta);
+        ta.select();
+        try { ok = document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+      }
+      btnCopy.textContent = ok ? 'Copied' : 'Copy failed';
+      setTimeout(() => { btnCopy.textContent = 'Copy'; }, 1500);
+    });
+    seg.appendChild(btnFmt);
+    seg.appendChild(btnRaw);
+    seg.appendChild(btnCopy);
+    frag.appendChild(seg);
+
+    if (state.detailMode === 'raw') {
+      const rawPayload = state.detailLive ? Object.assign({}, rec, { attempts }) : rec;
+      frag.appendChild(mk('pre', 'raw-json', JSON.stringify(rawPayload, null, 2)));
+      panel.replaceChildren(frag);
+      return;
+    }
+
+    // Formatted view: takeover timeline + client side & upstream attempts side by side.
+    try {
+      renderFormattedDetail(frag, rec, attempts);
+    } catch (err) {
+      console.error('Failed to format traffic record', rec.id, err);
+      frag.appendChild(mk('div', 'notice', 'Could not render formatted view (' + (err?.message || 'unexpected format') + '). Showing raw JSON instead.'));
+      frag.appendChild(mk('pre', 'raw-json', JSON.stringify(rec, null, 2)));
+    }
+
+    panel.replaceChildren(frag);
+  }
+
+  function mergedAttemptsFor(rec) {
+    const out = [];
+    const seenN = new Set();
+    const diskAtts = Array.isArray(rec.attempts) ? rec.attempts : [];
+    for (const a of diskAtts) {
+      if (!a || typeof a !== 'object') continue;
+      out.push(a);
+      if (a.n != null) seenN.add(a.n);
+    }
+    const liveAtts = Array.isArray(state.liveAttempts) ? state.liveAttempts : [];
+    for (const la of liveAtts) {
+      if (!la || typeof la !== 'object') continue;
+      if (la.parent === rec.id && !seenN.has(la.n)) {
+        out.push({
+          kind: 'attempt',
+          id: 'live_' + String(la.n ?? 0),
+          parent: la.parent,
+          n: la.n ?? 0,
+          target: { tier: la.tier || 'upstream', name: la.name || '—', model: la.model || null },
+          status: 'running',
+          failure: null,
+          message: null,
+          took_over_by: null,
+          first_byte_ms: null,
+          duration_ms: la.age_ms ?? 0,
+          bytes: la.bytes ?? 0,
+          streaming: Boolean(la.streaming),
+          _running: true,
+        });
+      }
+    }
+    out.sort((a, b) => (a.n ?? 0) - (b.n ?? 0));
+    return out;
+  }
+
+  function stepTone(status) {
+    if (status === 'failed' || status === 'error') return 'fail';
+    if (status === 'skipped' || status === 'cancelled') return 'skip';
+    if (status === 'running') return 'run';
+    return '';
+  }
+
+  function renderTimeline(frag, attempts) {
+    frag.appendChild(mk('h3', null, 'Takeover timeline'));
+    if (!attempts || attempts.length === 0) {
+      frag.appendChild(mk('div', 'empty', 'No upstream attempts recorded for this request.'));
+      return;
+    }
+    const bar = mk('div', 'timeline');
+    for (let i = 0; i < attempts.length; i++) {
+      if (i > 0) bar.appendChild(mk('span', 'tarrow', '→'));
+      const a = attempts[i];
+      const t = (a.target && typeof a.target === 'object') ? a.target : {};
+      const step = mk('div', ('tstep ' + stepTone(a.status)).trim());
+      step.appendChild(mk('b', null, '#' + String(a.n ?? (i + 1))));
+      step.appendChild(mk('span', null, (t.tier ? (t.tier + ' · ') : '') + (t.name || '—')));
+      step.appendChild(statusPill(a.status));
+      if (a.failure) {
+        step.appendChild(mk('span', 'muted', a.failure));
+      }
+      if (a._running) {
+        step.appendChild(mk('span', 'muted', fmtBytes(a.bytes ?? 0) + ' · ' + fmtMs(a.duration_ms)));
+      } else if (a.status !== 'skipped') {
+        step.appendChild(mk('span', 'muted', fmtMs(a.duration_ms)));
+      }
+      if (a.took_over_by) {
+        step.appendChild(mk('span', 'muted', '→ ' + a.took_over_by));
+      }
+      bar.appendChild(step);
+    }
+    frag.appendChild(bar);
+  }
+
+  function renderToolCallLines(blk, tc) {
+    if (!tc || typeof tc !== 'object' || Array.isArray(tc)) {
+      blk.appendChild(mk('div', 'bbody indented', JSON.stringify(tc, null, 2)));
+      return;
+    }
+    const fnObj = (tc.function && typeof tc.function === 'object') ? tc.function : null;
+    const fnName = (typeof fnObj?.name === 'string' && fnObj.name)
+      || (typeof tc.name === 'string' && tc.name)
+      || 'tool';
+    const args = fnObj?.arguments ?? tc.arguments ?? '';
+    const argStr = typeof args === 'string' ? args : JSON.stringify(args, null, 2);
+    blk.appendChild(mk('div', 'bbody indented', fnName + '(' + argStr + ')'));
+  }
+
+  function renderFormattedDetail(frag, rec, attempts) {
+    const list = Array.isArray(attempts) ? attempts : mergedAttemptsFor(rec);
+    renderTimeline(frag, list);
+
+    const sides = mk('div', 'detail-sides');
+    const leftCol = mk('div');
+    leftCol.appendChild(mk('div', 'side-hdr', 'Client side'));
+    if (state.detailLive && rec._live) {
+      const blk = mk('div', 'block');
+      blk.appendChild(mk('div', 'bt', 'request in flight'));
+      blk.appendChild(mk('div', 'bbody muted', 'Waiting for final client response. Client-side request and reply bodies are written when the request ends.'));
+      leftCol.appendChild(blk);
+    } else {
+      renderClientSide(leftCol, rec);
+    }
+    sides.appendChild(leftCol);
+
+    const rightCol = mk('div');
+    rightCol.appendChild(mk('div', 'side-hdr', 'Upstream attempts'));
+    renderUpstreamAttempts(rightCol, list);
+    sides.appendChild(rightCol);
+
+    frag.appendChild(sides);
+  }
+
+  function renderClientSide(frag, rec) {
+    frag.appendChild(mk('h3', null, 'Request received'));
+    const reqObj = rec.request;
+    if (reqObj && typeof reqObj === 'object' && Array.isArray(reqObj.messages)) {
+      if (reqObj.messages.length === 0) {
+        frag.appendChild(mk('div', 'block', '(empty messages array)'));
+      }
+      for (const msg of reqObj.messages) {
+        if (!msg || typeof msg !== 'object' || Array.isArray(msg)) {
+          const blk = mk('div', 'block');
+          blk.appendChild(mk('div', 'bt', 'raw message'));
+          blk.appendChild(mk('div', 'bbody indented', JSON.stringify(msg, null, 2)));
+          frag.appendChild(blk);
+          continue;
+        }
+        const role = (typeof msg.role === 'string' && msg.role) ? msg.role : 'unknown';
+        const tools = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+        const hasTools = tools.length > 0;
+        const isTool = role === 'tool' || hasTools;
+        const blk = mk('div', isTool ? 'block tool' : 'block');
+
+        const bt = mk('div', 'bt');
+        if (role === 'tool') {
+          const callId = (typeof msg.tool_call_id === 'string' && msg.tool_call_id) ? (' · ' + msg.tool_call_id) : '';
+          bt.textContent = 'tool result' + callId;
+        } else if (hasTools) {
+          const names = tools
+            .map((t) => (t && typeof t === 'object' && !Array.isArray(t))
+              ? (t.function?.name || t.name || 'call')
+              : 'raw')
+            .join(', ');
+          bt.textContent = role + ' · tool call ' + names;
+        } else {
+          bt.textContent = role;
+        }
+        blk.appendChild(bt);
+
+        if (msg.content !== null && msg.content !== undefined) {
+          renderContentParts(blk, msg.content);
+        }
+        if (hasTools) {
+          for (const tc of tools) {
+            renderToolCallLines(blk, tc);
+          }
+        }
+        frag.appendChild(blk);
+      }
+    } else if (reqObj !== null && reqObj !== undefined) {
+      const blk = mk('div', 'block');
+      blk.appendChild(mk('div', 'bt', 'raw request'));
+      const txt = typeof reqObj === 'string' ? reqObj : JSON.stringify(reqObj, null, 2);
+      blk.appendChild(mk('div', 'bbody indented', txt));
+      frag.appendChild(blk);
+    } else {
+      frag.appendChild(mk('div', 'empty', 'No request body recorded.'));
+    }
+
+    const replyHdr = mk('h3', null, 'Reply sent ');
+    replyHdr.appendChild(mk('span', 'muted', rec.stream ? 'stream, assembled' : 'non-streaming'));
+    frag.appendChild(replyHdr);
+
+    if (rec.reply && typeof rec.reply === 'object') {
+      const choice = Array.isArray(rec.reply.choices) ? rec.reply.choices[0] : null;
+      const msg = (choice && typeof choice === 'object') ? choice.message : null;
+      if (msg && typeof msg === 'object' && !Array.isArray(msg)) {
+        const reasoning = msg.reasoning_content || msg.reasoning;
+        if (reasoning) {
+          const det = document.createElement('details');
+          det.className = 'block';
+          const sum = mk('summary', 'bt', 'reasoning ');
+          sum.appendChild(mk('span', 'muted', '(folded — click to toggle)'));
+          det.appendChild(sum);
+          const rText = typeof reasoning === 'string' ? reasoning : JSON.stringify(reasoning, null, 2);
+          det.appendChild(mk('div', 'bbody', rText));
+          frag.appendChild(det);
+        }
+        if (msg.content !== null && msg.content !== undefined && msg.content !== '') {
+          const blk = mk('div', 'block');
+          blk.appendChild(mk('div', 'bt', (typeof msg.role === 'string' && msg.role) ? msg.role : 'assistant'));
+          renderContentParts(blk, msg.content);
+          frag.appendChild(blk);
+        }
+        if (Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
+          for (let i = 0; i < msg.tool_calls.length; i++) {
+            const tc = msg.tool_calls[i];
+            if (!tc || typeof tc !== 'object' || Array.isArray(tc)) {
+              const blk = mk('div', 'block tool');
+              blk.appendChild(mk('div', 'bt', 'assistant · raw tool call'));
+              blk.appendChild(mk('div', 'bbody indented', JSON.stringify(tc, null, 2)));
+              frag.appendChild(blk);
+              continue;
+            }
+            const fnObj = (tc.function && typeof tc.function === 'object') ? tc.function : null;
+            const fnName = (typeof fnObj?.name === 'string' && fnObj.name)
+              || (typeof tc.name === 'string' && tc.name)
+              || 'tool';
+            const args = fnObj?.arguments ?? tc.arguments ?? '';
+            const argStr = typeof args === 'string' ? args : JSON.stringify(args, null, 2);
+            const isRep = state.detailRepeatedIndices.has(i) ||
+              (state.detailRepeatedIndices.size === 0 && state.detailRepeatedNames.has(fnName));
+            const blk = mk('div', isRep ? 'block tool rep' : 'block tool');
+            const bt = mk('div', 'bt');
+            bt.appendChild(document.createTextNode('assistant · tool call ' + fnName + ' '));
+            if (isRep) {
+              bt.appendChild(pill('warn', 'repeated in conversation'));
+            }
+            blk.appendChild(bt);
+            blk.appendChild(mk('div', 'bbody indented', argStr));
+            frag.appendChild(blk);
+          }
+        }
+      } else {
+        const blk = mk('div', 'block');
+        blk.appendChild(mk('div', 'bt', 'reply'));
+        blk.appendChild(mk('div', 'bbody indented', JSON.stringify(rec.reply, null, 2)));
+        frag.appendChild(blk);
+      }
+      if (rec.finish_reason) {
+        frag.appendChild(mk('div', 'finish', 'finish reason: ' + rec.finish_reason));
+      }
+    } else if (rec.reply !== null && rec.reply !== undefined) {
+      const blk = mk('div', 'block');
+      blk.appendChild(mk('div', 'bt', 'reply'));
+      blk.appendChild(mk('div', 'bbody', String(rec.reply)));
+      frag.appendChild(blk);
+    }
+
+    if (rec.error !== null && rec.error !== undefined) {
+      const errBlk = mk('div', 'block errb');
+      const bt = mk('div', 'bt');
+      bt.appendChild(mk('span', 'errt', 'error reply' + (rec.http_status ? (' · HTTP ' + rec.http_status) : '')));
+      errBlk.appendChild(bt);
+      if (typeof rec.error === 'object' && !Array.isArray(rec.error) && rec.error.error && typeof rec.error.error === 'object') {
+        const e = rec.error.error;
+        const codeText = [e.code, e.type].filter((v) => typeof v === 'string' && v).join(' / ');
+        if (codeText) errBlk.appendChild(mk('div', 'bbody', 'code: ' + codeText));
+        if (e.message != null) {
+          errBlk.appendChild(mk('div', 'bbody tc-gap', typeof e.message === 'string' ? e.message : JSON.stringify(e.message)));
+        }
+      } else {
+        const errStr = typeof rec.error === 'string' ? rec.error : JSON.stringify(rec.error, null, 2);
+        errBlk.appendChild(mk('div', 'bbody indented', errStr));
+      }
+      frag.appendChild(errBlk);
+    }
+
+    if (rec.reply == null && rec.error == null) {
+      const blk = mk('div', 'block');
+      blk.appendChild(mk('div', 'bt', rec.status || 'no reply'));
+      blk.appendChild(mk('div', 'bbody muted', 'No reply body recorded (' + (rec.status || 'unknown') + ').'));
+      frag.appendChild(blk);
+    }
+  }
+
+  function renderJsonOrMessages(container, body, labelPrefix) {
+    if (body === null || body === undefined) return;
+    if (typeof body === 'object' && !Array.isArray(body)) {
+      if (typeof body.system === 'string' && body.system) {
+        const blk = mk('div', 'block');
+        blk.appendChild(mk('div', 'bt', 'system'));
+        blk.appendChild(mk('div', 'bbody', body.system));
+        container.appendChild(blk);
+      } else if (Array.isArray(body.system)) {
+        const blk = mk('div', 'block');
+        blk.appendChild(mk('div', 'bt', 'system'));
+        renderContentParts(blk, body.system);
+        container.appendChild(blk);
+      }
+      if (body.request && typeof body.request === 'object' && body.request.systemInstruction) {
+        const blk = mk('div', 'block');
+        blk.appendChild(mk('div', 'bt', 'systemInstruction'));
+        const si = body.request.systemInstruction;
+        if (typeof si === 'string') blk.appendChild(mk('div', 'bbody', si));
+        else if (Array.isArray(si.parts)) renderContentParts(blk, si.parts);
+        else blk.appendChild(mk('div', 'bbody indented', JSON.stringify(si, null, 2)));
+        container.appendChild(blk);
+      }
+      if (Array.isArray(body.messages)) {
+        for (const msg of body.messages) {
+          if (!msg || typeof msg !== 'object') continue;
+          const blk = mk('div', 'block');
+          blk.appendChild(mk('div', 'bt', msg.role || labelPrefix));
+          if (msg.content != null) renderContentParts(blk, msg.content);
+          container.appendChild(blk);
+        }
+        return;
+      }
+      if (Array.isArray(body.choices)) {
+        const choice = body.choices[0];
+        const msg = (choice && typeof choice === 'object') ? choice.message : null;
+        if (msg && typeof msg === 'object' && !Array.isArray(msg)) {
+          const reasoning = msg.reasoning_content || msg.reasoning;
+          if (reasoning) {
+            const det = document.createElement('details');
+            det.className = 'block';
+            const sum = mk('summary', 'bt', 'reasoning ');
+            sum.appendChild(mk('span', 'muted', '(folded — click to toggle)'));
+            det.appendChild(sum);
+            det.appendChild(mk('div', 'bbody', typeof reasoning === 'string' ? reasoning : JSON.stringify(reasoning, null, 2)));
+            container.appendChild(det);
+          }
+          if (msg.content != null && msg.content !== '') {
+            const blk = mk('div', 'block');
+            blk.appendChild(mk('div', 'bt', msg.role || 'assistant'));
+            renderContentParts(blk, msg.content);
+            container.appendChild(blk);
+          }
+          if (Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
+            for (const tc of msg.tool_calls) {
+              const blk = mk('div', 'block tool');
+              blk.appendChild(mk('div', 'bt', 'tool call'));
+              renderToolCallLines(blk, tc);
+              container.appendChild(blk);
+            }
+          }
+          return;
+        }
+      }
+    }
+    const blk = mk('div', 'block');
+    blk.appendChild(mk('div', 'bt', labelPrefix));
+    blk.appendChild(mk('div', 'bbody indented', typeof body === 'string' ? body : JSON.stringify(body, null, 2)));
+    container.appendChild(blk);
+  }
+
+  function renderUpstreamAttempts(container, attempts) {
+    if (!attempts || attempts.length === 0) {
+      container.appendChild(mk('div', 'empty', 'No upstream attempts captured.'));
+      return;
+    }
+    for (const a of attempts) {
+      const target = (a.target && typeof a.target === 'object') ? a.target : {};
+      const card = mk('div', ('att-card ' + stepTone(a.status)).trim());
+
+      const head = mk('div', 'att-head');
+      head.appendChild(mk('strong', null, '#' + String(a.n ?? '?') + ' ' + (target.tier || 'upstream') + ' · ' + (target.name || '—')));
+      if (target.model) head.appendChild(mk('span', 'muted', target.model));
+      head.appendChild(statusPill(a.status));
+      if (a.failure) head.appendChild(pill('err', a.failure));
+      if (a.truncated) head.appendChild(pill('warn', 'truncated'));
+      card.appendChild(head);
+
+      const meta = mk('div', 'att-meta');
+      if (a._running) {
+        meta.appendChild(mk('span', null, 'elapsed: ' + fmtMs(a.duration_ms)));
+        meta.appendChild(mk('span', null, 'bytes so far: ' + fmtBytes(a.bytes ?? 0)));
+        if (a.streaming) meta.appendChild(mk('span', null, 'streaming'));
+      } else {
+        meta.appendChild(mk('span', null, 'duration: ' + fmtMs(a.duration_ms)));
+        if (a.first_byte_ms != null) meta.appendChild(mk('span', null, 'first byte: ' + fmtMs(a.first_byte_ms)));
+        if (a.usage) meta.appendChild(mk('span', null, 'tokens: ' + a.usage.prompt_tokens + ' / ' + a.usage.completion_tokens));
+        if (a.took_over_by) meta.appendChild(mk('span', null, 'took over by: ' + a.took_over_by));
+      }
+      card.appendChild(meta);
+
+      if (a.message) {
+        const mb = mk('div', a.status === 'skipped' ? 'block' : 'block errb');
+        mb.appendChild(mk('div', 'bt', a.status === 'skipped' ? 'skipped reason' : 'failure message'));
+        mb.appendChild(mk('div', 'bbody', a.message));
+        card.appendChild(mb);
+      }
+
+      if (a.status === 'skipped') {
+        container.appendChild(card);
+        continue;
+      }
+
+      if (a._running) {
+        const rb = mk('div', 'block');
+        rb.appendChild(mk('div', 'bt', 'in progress'));
+        rb.appendChild(mk('div', 'bbody muted', 'Request and reply bodies appear once this attempt finishes.'));
+        card.appendChild(rb);
+        container.appendChild(card);
+        continue;
+      }
+
+      // Sent section
+      if (a.sent && typeof a.sent === 'object') {
+        card.appendChild(mk('div', 'subsec', 'Sent upstream'));
+        const s = a.sent;
+        if (target.tier === 'agent') {
+          const blk = mk('div', 'block');
+          const bt = mk('div', 'bt', (s.agent || target.name || 'agent') + ' · policy ' + (s.tool_policy || '—') + (s.is_delta ? ' · delta' : ' · full'));
+          blk.appendChild(bt);
+          if (s.system_prompt) blk.appendChild(mk('span', 'chip', s.system_prompt));
+          if (s.protocol_prompt) blk.appendChild(mk('span', 'chip', s.protocol_prompt));
+          if (Array.isArray(s.images)) {
+            for (const im of s.images) blk.appendChild(isPlaceholder(im) ? renderPlaceholderChip('image', im) : mk('span', 'chip', '▣ image'));
+          }
+          if (Array.isArray(s.files)) {
+            for (const fi of s.files) blk.appendChild(isPlaceholder(fi) ? renderPlaceholderChip('file', fi) : mk('span', 'chip', '▣ file'));
+          }
+          if (s.prompt) blk.appendChild(mk('div', 'bbody tc-gap', s.prompt));
+          if (s.repair_prompt) blk.appendChild(mk('div', 'bbody indented tc-gap', 'repair prompt: ' + s.repair_prompt));
+          card.appendChild(blk);
+        } else {
+          if (s.url || (Array.isArray(s.headers) && s.headers.length > 0)) {
+            const hb = mk('div', 'block');
+            if (s.url) hb.appendChild(mk('div', 'bt', 'POST ' + s.url));
+            if (Array.isArray(s.headers) && s.headers.length > 0) {
+              hb.appendChild(mk('div', 'bbody muted', 'headers: ' + s.headers.join(', ')));
+            }
+            card.appendChild(hb);
+          }
+          if (s.body !== undefined && s.body !== null) {
+            renderJsonOrMessages(card, s.body, 'sent body');
+          }
+        }
+      }
+
+      // Received section
+      if (a.received && typeof a.received === 'object') {
+        card.appendChild(mk('div', 'subsec', 'Received from upstream'));
+        const r = a.received;
+        if (target.tier === 'agent') {
+          if (r.text) {
+            const blk = mk('div', 'block');
+            blk.appendChild(mk('div', 'bt', 'agent reply'));
+            blk.appendChild(mk('div', 'bbody', r.text));
+            card.appendChild(blk);
+          }
+          if (Array.isArray(r.tool_activity) && r.tool_activity.length > 0) {
+            const blk = mk('div', 'block tool');
+            blk.appendChild(mk('div', 'bt', 'tool activity'));
+            for (const ta of r.tool_activity) blk.appendChild(mk('span', 'chip', ta));
+            card.appendChild(blk);
+          }
+          if (Array.isArray(r.tool_calls) && r.tool_calls.length > 0) {
+            for (const tc of r.tool_calls) {
+              const blk = mk('div', 'block tool');
+              blk.appendChild(mk('div', 'bt', 'tool call'));
+              renderToolCallLines(blk, tc);
+              card.appendChild(blk);
+            }
+          }
+          if (r.error) {
+            const blk = mk('div', 'block errb');
+            blk.appendChild(mk('div', 'bt', 'agent error'));
+            blk.appendChild(mk('div', 'bbody', r.error));
+            card.appendChild(blk);
+          }
+          if (r.repair_text) {
+            const blk = mk('div', 'block');
+            blk.appendChild(mk('div', 'bt', 'repair reply'));
+            blk.appendChild(mk('div', 'bbody', r.repair_text));
+            card.appendChild(blk);
+          }
+          if (r.repair_error) {
+            const blk = mk('div', 'block errb');
+            blk.appendChild(mk('div', 'bt', 'repair error'));
+            blk.appendChild(mk('div', 'bbody', r.repair_error));
+            card.appendChild(blk);
+          }
+        } else {
+          const hb = mk('div', 'block');
+          const ctText = r.content_type ? (' · ' + r.content_type) : '';
+          hb.appendChild(mk('div', 'bt', 'HTTP ' + String(r.http_status ?? '—') + ctText));
+          if (Array.isArray(r.headers) && r.headers.length > 0) {
+            hb.appendChild(mk('div', 'bbody muted', 'headers: ' + r.headers.join(', ')));
+          }
+          card.appendChild(hb);
+          if (r.body !== undefined && r.body !== null) {
+            renderJsonOrMessages(card, r.body, 'response body');
+          }
+        }
+        if (a.finish_reason) {
+          card.appendChild(mk('div', 'finish', 'finish reason: ' + a.finish_reason + (a.refusal_line ? ' · refusal line' : '')));
+        }
+      }
+
+      container.appendChild(card);
+    }
+  }
+
+  function openLiveRequest(lr) {
+    state.selectedId = lr.id;
+    state.detailLive = true;
+    state.detailRepeatedIndices = new Set();
+    state.detailRepeatedNames = new Set();
+    state.detailRecord = {
+      id: lr.id,
+      profile: lr.profile || '—',
+      model: lr.model || '—',
+      answered_by: lr.route || '—',
+      status: 'running',
+      http_status: null,
+      duration_ms: lr.age_ms ?? 0,
+      stream: Boolean(lr.stream),
+      usage: null,
+      finish_reason: null,
+      truncated: false,
+      attempts: [],
+      _live: true,
+    };
+    updateTrafficLayoutHeader(true);
+    const rows = el('traffic-rows').querySelectorAll('.tr');
+    for (const r of rows) r.classList.toggle('sel', r.dataset.id === lr.id);
+    renderDetail();
+    pollOnce();
+  }
+
+  async function openRequest(id, summary) {
+    state.selectedId = id;
+    state.detailLive = false;
+    state.detailRepeatedIndices = new Set();
+    state.detailRepeatedNames = new Set();
+    if (summary && Array.isArray(summary.tool_calls)) {
+      for (let i = 0; i < summary.tool_calls.length; i++) {
+        const c = summary.tool_calls[i];
+        if (c && typeof c === 'object' && c.repeated) {
+          state.detailRepeatedIndices.add(i);
+          if (c.name) state.detailRepeatedNames.add(c.name);
+        }
+      }
+    }
+    updateTrafficLayoutHeader(true);
+    const rows = el('traffic-rows').querySelectorAll('.tr');
+    for (const r of rows) r.classList.toggle('sel', r.dataset.id === id);
+    try {
+      const rec = await apiGet('traffic/' + encodeURIComponent(id));
+      state.detailRecord = rec;
+      renderDetail();
+      await pollOnce();
+    } catch (e) {
+      if (e && e.status === 404) {
+        state.detailRecord = null;
+        state.selectedId = null;
+        updateTrafficLayoutHeader(false);
+        return;
+      }
+      if (e && e.status === 401) {
+        return;
+      }
+      console.error('Failed to open traffic record', id, e);
+      const panel = el('traffic-detail-panel');
+      panel.classList.remove('hidden');
+      const errNotice = mk('div', 'notice', 'Failed to open request ' + id + ': ' + (e?.message || e?.status || 'unexpected error'));
+      panel.replaceChildren(errNotice);
+    }
+  }
+
+  function closeRequest() {
+    state.selectedId = null;
+    state.detailLive = false;
+    state.detailRecord = null;
+    state.detailRepeatedIndices = new Set();
+    state.detailRepeatedNames = new Set();
+    updateTrafficLayoutHeader(false);
+    pollOnce();
+  }
+
+  function kvRow(k, vNode) {
+    const row = mk('div', 'kv');
+    const left = typeof k === 'string' ? mk('span', null, k) : k;
+    const right = typeof vNode === 'string' ? mk('span', null, vNode) : vNode;
+    row.appendChild(left);
+    row.appendChild(right);
+    return row;
+  }
+
+  function renderHealth(h) {
+    // 1. Gateway
+    const gwFrag = document.createDocumentFragment();
+    gwFrag.appendChild(kvRow('Version', h.version || '—'));
+    gwFrag.appendChild(kvRow('Uptime', fmtSec(h.uptime_seconds)));
+    gwFrag.appendChild(kvRow('Port', h.port != null ? String(h.port) : '—'));
+    gwFrag.appendChild(kvRow('Config loaded at', h.config_loaded_at || '—'));
+    gwFrag.appendChild(kvRow('Profiles', h.profiles != null ? String(h.profiles) : '0'));
+    el('health-gateway').replaceChildren(gwFrag);
+
+    // 2. Agents
+    const agFrag = document.createDocumentFragment();
+    const agents = Array.isArray(h.agents) ? h.agents : [];
+    if (agents.length === 0) {
+      agFrag.appendChild(mk('div', 'empty', 'No agents configured.'));
+    } else {
+      for (const a of agents) {
+        const box = mk('div', 'sub');
+        const head = mk('div', 'kv kv-plain');
+        const left = mk('span', 'kv-name');
+        left.appendChild(mk('i', a.healthy ? 'dot' : 'dot err'));
+        left.appendChild(document.createTextNode('Agent ' + a.agent));
+        const right = mk('span');
+        if (!a.registered) {
+          right.appendChild(pill('err', 'not registered'));
+        } else if (a.healthy) {
+          right.appendChild(pill('ok', 'healthy'));
+        } else {
+          right.appendChild(pill('err', 'failing'));
+        }
+        if (a.cooling) {
+          right.appendChild(pill('warn', a.cooling.trial_in_flight ? 'trial in flight' : 'cooling down'));
+        } else if (a.recently_failed) {
+          right.appendChild(pill('warn', 'recent failure'));
+        }
+        head.appendChild(left);
+        head.appendChild(right);
+        box.appendChild(head);
+        if (a.message) {
+          box.appendChild(mk('div', 'agent-msg', a.message));
+        }
+        agFrag.appendChild(box);
+      }
+    }
+    el('health-agents').replaceChildren(agFrag);
+
+    // 3. Subscriptions and quota windows
+    const subFrag = document.createDocumentFragment();
+    const subs = Array.isArray(h.subscriptions) ? h.subscriptions : [];
+    if (subs.length === 0) {
+      subFrag.appendChild(mk('div', 'empty', 'No subscriptions configured.'));
+    } else {
+      for (const s of subs) {
+        const box = mk('div', 'sub');
+        const head = mk('div', 'kv');
+        const left = mk('span');
+        // An expired access token with a stored refresh token is renewed by the next request: not an error.
+        const refreshesOnUse = s.login === 'expired_refreshable';
+        const okLogin = s.login === 'logged_in' || refreshesOnUse;
+        left.appendChild(mk('i', okLogin ? 'dot' : 'dot err'));
+        left.appendChild(document.createTextNode(s.name + ' (' + s.type + ')'));
+        const right = mk('span');
+        if (s.login === 'logged_in') right.appendChild(pill('ok', 'logged in'));
+        else if (refreshesOnUse) right.appendChild(pill('idle', 'refreshes on next use'));
+        else if (s.login === 'not_logged_in') right.appendChild(pill('idle', 'not logged in'));
+        else right.appendChild(pill('err', s.login || 'error'));
+        if (s.eligibility && s.eligibility !== 'ok') {
+          right.appendChild(pill('warn', s.eligibility));
+        }
+        if (s.quota && s.quota.captured_at) {
+          const lr = mk('span', 'muted', 'last refreshed ' + fmtAgo(s.quota.captured_at));
+          lr.title = s.quota.captured_at;
+          right.appendChild(lr);
+        }
+        head.appendChild(left);
+        head.appendChild(right);
+        box.appendChild(head);
+
+        if (s.quota && s.quota.captured_at) {
+          box.appendChild(mk('div', 'asof', 'quota as of ' + fmtAsOf(s.quota.captured_at)));
+        }
+        if (s.quota && Array.isArray(s.quota.windows)) {
+          for (const w of s.quota.windows) {
+            const q = mk('div', 'q');
+            q.appendChild(mk('span', null, 'Window ' + w.label));
+            const meter = mk('div', 'meter');
+            const pct = Math.max(0, Math.min(100, Number(w.used_percent) || 0));
+            // The window reset after this snapshot was taken: its percentage no longer applies.
+            const resetMs = w.reset_at ? Date.parse(w.reset_at) : NaN;
+            const passed = !Number.isNaN(resetMs) && resetMs <= Date.now();
+            const bar = mk('b', passed ? 'stale' : (pct >= 80 ? 'warn' : ''));
+            bar.style.width = pct + '%';
+            meter.appendChild(bar);
+            q.appendChild(meter);
+            const resetLabel = passed
+              ? ('reset (data from ' + fmtAsOf(s.quota.captured_at) + ')')
+              : (w.reset_at ? ('resets ' + fmtReset(w.reset_at)) : (Math.round(pct) + '% used'));
+            q.appendChild(mk('span', null, resetLabel));
+            box.appendChild(q);
+          }
+        }
+        subFrag.appendChild(box);
+      }
+    }
+    el('health-subs').replaceChildren(subFrag);
+
+    // 4. Upstreams
+    const upFrag = document.createDocumentFragment();
+    const upstreams = Array.isArray(h.upstreams) ? h.upstreams : [];
+    if (upstreams.length === 0) {
+      upFrag.appendChild(mk('div', 'empty', 'No upstreams configured.'));
+    } else {
+      for (const u of upstreams) {
+        const keys = Array.isArray(u.keys) ? u.keys : [];
+        const allOk = keys.length === 0 || keys.every((k) => k.state === 'ok' || k.state === 'not_checked');
+        const left = mk('span');
+        left.appendChild(mk('i', allOk ? 'dot' : 'dot err'));
+        left.appendChild(document.createTextNode(u.name + (u.host ? (' · ' + u.host) : '')));
+        const right = mk('span');
+        if (keys.length === 0) {
+          right.appendChild(pill('idle', 'no keys'));
+        } else {
+          right.appendChild(document.createTextNode('key'));
+          for (const k of keys) {
+            if (k.state === 'ok') right.appendChild(pill('ok', 'resolves'));
+            else if (k.state === 'not_checked') right.appendChild(pill('warn', 'not checked'));
+            else right.appendChild(pill('err', k.state || 'missing'));
+          }
+        }
+        upFrag.appendChild(kvRow(left, right));
+      }
+    }
+    el('health-upstreams').replaceChildren(upFrag);
+
+    // 5. Recent failures
+    const failFrag = document.createDocumentFragment();
+    const failures = Array.isArray(h.recent_failures) ? h.recent_failures : [];
+    if (failures.length === 0) {
+      failFrag.appendChild(mk('div', 'empty', 'No failures since start.'));
+    } else {
+      for (const f of failures) {
+        const row = mk('div', 'tr');
+        const t = mk('div', null, fmtTime(f.last_ts));
+        if (f.last_ts) t.title = f.last_ts;
+        row.appendChild(t);
+        row.appendChild(mk('div', null, String(f.count ?? 0)));
+        row.appendChild(mk('div', null, f.agent || '—'));
+        const c = mk('div');
+        c.appendChild(pill('err', f.code || 'error'));
+        row.appendChild(c);
+        failFrag.appendChild(row);
+      }
+    }
+    el('health-failures').replaceChildren(failFrag);
+
+    // 6. Disk and memory
+    const diskFrag = document.createDocumentFragment();
+    const tSize = h.traffic?.size_bytes ?? 0;
+    const tLabel = h.traffic?.capture ? (fmtBytes(tSize) + ' of ' + state.maxMb + ' MB') : (fmtBytes(tSize) + ' (capture off)');
+    diskFrag.appendChild(kvRow('Traffic folder', tLabel));
+    const tMeter = mk('div', 'meter');
+    const tPct = state.maxMb > 0 ? Math.max(0, Math.min(100, (tSize / (state.maxMb * 1024 * 1024)) * 100)) : 0;
+    const tBar = mk('b', tPct >= 80 ? 'warn' : '');
+    tBar.style.width = tPct.toFixed(1) + '%';
+    tMeter.appendChild(tBar);
+    diskFrag.appendChild(tMeter);
+    diskFrag.appendChild(kvRow('Logs folder', fmtBytes(h.logs?.size_bytes)));
+    diskFrag.appendChild(kvRow('Gateway memory', fmtBytes(h.memory?.gateway_private_bytes)));
+    const childMem = h.memory?.children
+      ? (fmtBytes(h.memory.children.private_bytes) + ' (' + h.memory.children.processes + ')')
+      : '—';
+    diskFrag.appendChild(kvRow('Agent processes memory', childMem));
+    const droppedVal = h.traffic?.write_errors
+      ? (String(h.traffic?.dropped_records ?? 0) + ' (write errors: ' + h.traffic.write_errors + ')')
+      : String(h.traffic?.dropped_records ?? 0);
+    diskFrag.appendChild(kvRow('Dropped log records', droppedVal));
+    el('health-disk').replaceChildren(diskFrag);
+  }
+
+  function switchTab(tab) {
+    if (tab !== 'now' && tab !== 'traffic' && tab !== 'health') tab = 'now';
+    state.tab = tab;
+    for (const a of document.querySelectorAll('nav a')) {
+      a.classList.toggle('active', a.dataset.tab === tab);
+    }
+    for (const v of ['now', 'traffic', 'health']) {
+      el('view-' + v).classList.toggle('active', v === tab);
+    }
+    history.replaceState(null, '', location.pathname + location.search + '#' + tab);
+    if (state.authenticated) pollOnce();
+  }
+
+  async function pollOnce() {
+    if (!state.token || state.pollInFlight) return;
+    if (document.visibilityState === 'hidden') return;
+    state.pollInFlight = true;
+    try {
+      const health = await apiGet('health');
+      if (!state.authenticated) {
+        state.authenticated = true;
+        el('locked-view').classList.add('hidden');
+        el('app-shell').classList.remove('hidden');
+      }
+      renderHeader(health);
+      if (state.tab === 'now') {
+        const now = await apiGet('now');
+        renderNow(now);
+      } else if (state.tab === 'traffic') {
+        const qs = trafficQueryString();
+        const [traffic, now] = await Promise.all([
+          apiGet(qs ? ('traffic?' + qs) : 'traffic'),
+          apiGet('now'),
+        ]);
+        state.liveRequests = Array.isArray(now.requests) ? now.requests : [];
+        state.liveAttempts = Array.isArray(now.attempts) ? now.attempts : [];
+        if (state.selectedId) {
+          const lr = state.liveRequests.find((r) => r.id === state.selectedId);
+          const hasLiveAtt = state.liveAttempts.some((a) => a.parent === state.selectedId);
+          if (state.detailLive || lr || hasLiveAtt) {
+            try {
+              const rec = await apiGet('traffic/' + encodeURIComponent(state.selectedId));
+              state.detailLive = false;
+              state.detailRecord = rec;
+              renderDetail();
+            } catch (e) {
+              if (e && e.status === 404 && (lr || hasLiveAtt)) {
+                state.detailLive = true;
+                if (lr) {
+                  state.detailRecord = {
+                    id: lr.id,
+                    profile: lr.profile || '—',
+                    model: lr.model || '—',
+                    answered_by: lr.route || '—',
+                    status: 'running',
+                    http_status: null,
+                    duration_ms: lr.age_ms ?? 0,
+                    stream: Boolean(lr.stream),
+                    usage: null,
+                    finish_reason: null,
+                    truncated: false,
+                    attempts: [],
+                    _live: true,
+                  };
+                }
+                renderDetail();
+              }
+            }
+          }
+        }
+        renderTraffic(traffic);
+      } else if (state.tab === 'health') {
+        const meta = await apiGet('traffic?limit=1');
+        if (typeof meta.max_mb === 'number') state.maxMb = meta.max_mb;
+        if (typeof meta.keep_days === 'number') state.keepDays = meta.keep_days;
+        renderHealth(health);
+      }
+    } catch (e) {
+      if (e && e.status === 401) return;
+      if (state.authenticated) setHeaderStatus(false, 'unreachable');
+    } finally {
+      state.pollInFlight = false;
+    }
+  }
+
+  function startPoll() {
+    stopPoll();
+    if (!state.token || document.visibilityState === 'hidden') return;
+    state.pollTimer = setInterval(pollOnce, POLL_MS);
+  }
+
+  function stopPoll() {
+    if (state.pollTimer !== null) {
+      clearInterval(state.pollTimer);
+      state.pollTimer = null;
+    }
+  }
+
+  function init() {
+    const h = (location.hash || '').replace(/^#/, '');
+    if (h === 'now' || h === 'traffic' || h === 'health') {
+      state.tab = h;
+    }
+
+    for (const a of document.querySelectorAll('nav a')) {
+      a.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        switchTab(a.dataset.tab);
+      });
+    }
+
+    for (const fid of ['f-profile', 'f-model', 'f-status', 'f-time']) {
+      el(fid).addEventListener('change', () => {
+        if (state.authenticated && state.tab === 'traffic') pollOnce();
+      });
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        stopPoll();
+      } else if (state.token) {
+        pollOnce();
+        startPoll();
+      }
+    });
+
+    window.addEventListener('hashchange', () => {
+      const hash = location.hash || '';
+      if (hash.includes('token=')) {
+        const tok = readInitialToken();
+        if (tok) {
+          state.token = tok;
+          state.authenticated = false;
+          pollOnce();
+          startPoll();
+        } else {
+          lockOut();
+        }
+        return;
+      }
+      const nh = hash.replace(/^#/, '');
+      if ((nh === 'now' || nh === 'traffic' || nh === 'health') && nh !== state.tab) {
+        switchTab(nh);
+      }
+    });
+
+    state.token = readInitialToken();
+    if (!state.token) {
+      lockOut();
+      return;
+    }
+
+    switchTab(state.tab);
+    pollOnce();
+    startPoll();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

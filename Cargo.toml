@@ -1,0 +1,56 @@
+[package]
+name = "gateway"
+version = "0.16.3"
+edition = "2024"
+description = "Local OpenAI-compatible gateway that routes requests to AI agents (Orion)"
+publish = false
+
+[dependencies]
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "io-util", "process"] }
+axum = "0.8.9"
+tower = "0.5.3"
+tower-http = { version = "0.7.1", features = ["limit", "trace"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+toml = "1.2"
+clap = { version = "4.6", features = ["derive"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["json", "env-filter"] }
+subtle = "2.6"
+rand = "0.10"
+bytes = "1.12"
+futures = "0.3.34"
+thiserror = "2.0"
+async-trait = "0.1"
+reqwest = { version = "0.13", default-features = false, features = ["stream", "json", "native-tls"] }
+sha2 = "0.11"
+base64 = "0.23"
+jsonschema = { version = "0.60", default-features = false }
+toml_edit = "0.25"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[[bin]]
+name = "gateway"
+path = "src/main.rs"
+
+[[bin]]
+name = "fake-agent"
+path = "testing/fake_agent/main.rs"
+test = false
+
+[dev-dependencies]
+tempfile = "3.27"
+assert_cmd = "2.2"
+tokio = { version = "1.54", features = ["test-util", "macros", "rt-multi-thread"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

@@ -1,0 +1,1 @@
+data: {"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"Tokyo's temperature is 22°C right now."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":465,"candidatesTokenCount":19,"totalTokenCount":484},"modelVersion":"claude-sonnet-5-5-low","responseId":"resp_claude_tool_r2"},"metadata":{}}

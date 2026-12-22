@@ -1,0 +1,3 @@
+data: {"response":{"candidates":[{"content":{"role":"model","parts":[{"thought":true,"text":""}]}}],"usageMetadata":{"promptTokenCount":11,"totalTokenCount":11},"modelVersion":"gemini-3-flash","responseId":"resp_max_tokens_5"},"metadata":{}}
+
+data: {"response":{"candidates":[{"content":{"role":"model","parts":[{"text":"V"}]},"finishReason":"MAX_TOKENS"}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":1,"totalTokenCount":12},"modelVersion":"gemini-3-flash","responseId":"resp_max_tokens_5"},"metadata":{}}
