@@ -1,16 +1,20 @@
-//! `GET /dashboard/api/{now,health,traffic,traffic/<id>}`: read-only JSON.
+//! Dashboard JSON APIs under `/dashboard/api/`.
 //!
-//! Nothing here calls a provider, runs a key command, starts an agent or changes state. Every
-//! answer goes through the traffic redaction, so no token or key is in it.
+//! `GET /dashboard/api/{now,health,traffic,traffic/<id>}` read only local state and never call a
+//! provider, run a key command, start an agent or change state.
+//! `POST /dashboard/api/usage/refresh` queries configured subscription providers for live quota
+//! figures and saves them (one run at a time, 60 s apart). Every answer goes through traffic
+//! redaction, so no token or key is in it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
 use axum::Router;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path as UrlPath, Query, State};
-use axum::http::{StatusCode, Uri};
+use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
@@ -23,6 +27,7 @@ use crate::supervisor::job;
 use crate::traffic::redact::redact_value;
 
 use super::index::{Summary, TrafficIndex};
+use super::refresh::{REFRESH_SUB_TIMEOUT, RefreshBlocked, RefreshTarget, refresh_all};
 use super::{Dashboard, access};
 
 /// How many records a list holds when the request names no limit, and at most.
@@ -38,15 +43,90 @@ pub fn routes(state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/dashboard/api/traffic", any(traffic_list))
         .route("/dashboard/api/traffic/{id}", any(traffic_one))
         .route_layer(middleware::from_fn_with_state(state.clone(), access::guard));
+    let refresh = Router::new()
+        .route("/dashboard/api/usage/refresh", any(usage_refresh))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            access::refresh_guard,
+        ));
     let page = Router::new()
         .route("/dashboard", any(super::page::index))
         .route_layer(middleware::from_fn_with_state(state, access::page_guard));
-    api.merge(page)
+    api.merge(refresh).merge(page)
 }
 
-fn reply(state: &AppState, mut body: Value) -> Response {
+fn reply_status(state: &AppState, status: StatusCode, mut body: Value) -> Response {
     redact_value(&mut body, &state.secrets.snapshot());
-    axum::Json(body).into_response()
+    (status, axum::Json(body)).into_response()
+}
+
+fn reply(state: &AppState, body: Value) -> Response {
+    reply_status(state, StatusCode::OK, body)
+}
+
+async fn usage_refresh(State(state): State<Arc<AppState>>) -> Response {
+    let Some(dashboard) = state.dashboard.clone() else {
+        return not_found();
+    };
+    let permit = match dashboard.refresh.try_start(Instant::now()) {
+        Ok(permit) => permit,
+        Err(RefreshBlocked::Busy) => {
+            return reply_status(
+                &state,
+                StatusCode::CONFLICT,
+                json!({ "error": "a refresh is already running" }),
+            );
+        }
+        Err(RefreshBlocked::TooSoon(secs)) => {
+            let mut resp = reply_status(
+                &state,
+                StatusCode::TOO_MANY_REQUESTS,
+                json!({
+                    "error": "refreshed too recently",
+                    "retry_after_seconds": secs,
+                }),
+            );
+            if let Ok(val) = HeaderValue::from_str(&secs.to_string()) {
+                resp.headers_mut().insert(header::RETRY_AFTER, val);
+            }
+            return resp;
+        }
+    };
+
+    let targets: Vec<RefreshTarget> = dashboard
+        .subscriptions
+        .iter()
+        .map(|sub| RefreshTarget {
+            name: sub.name.clone(),
+            store: sub.store.clone(),
+            provider: state.subscriptions.get(&sub.name).cloned(),
+        })
+        .collect();
+
+    // Detached so a closed client connection cannot cancel an in-flight provider refresh.
+    let handle = tokio::spawn(async move {
+        let _permit = permit;
+        let results = refresh_all(targets, REFRESH_SUB_TIMEOUT).await;
+        let summary = results
+            .iter()
+            .map(|r| format!("{}={}", r.name, r.result.as_str()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        tracing::info!(subscriptions = %summary, "dashboard usage refresh finished");
+        results
+    });
+    let Ok(results) = handle.await else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+
+    let retry_after_seconds = dashboard.refresh.retry_after_seconds(Instant::now());
+    reply(
+        &state,
+        json!({
+            "subscriptions": results,
+            "retry_after_seconds": retry_after_seconds,
+        }),
+    )
 }
 
 fn not_found() -> Response {
@@ -201,9 +281,10 @@ async fn agents_health(state: &AppState) -> Vec<Value> {
     out
 }
 
-/// Login state and quota windows from what is on disk. No provider is called and no token is
-/// refreshed: Anthropic's windows are as of the last reply that carried them, Antigravity's as of
-/// the last `gateway usage`.
+/// Login state and quota windows from what is on disk. `health` itself calls no provider and
+/// refreshes no token: Anthropic's windows are as of the last reply that carried them or the last
+/// refresh (`gateway usage` or `POST /dashboard/api/usage/refresh`), and Antigravity's as of the
+/// last `gateway usage` or dashboard refresh.
 async fn subscriptions_health(dashboard: &Dashboard) -> Vec<Value> {
     let mut out = Vec::new();
     for sub in &dashboard.subscriptions {

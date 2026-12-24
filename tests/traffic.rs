@@ -2474,6 +2474,7 @@ async fn agent_attempt_caps_oversize_stream_at_512kb_without_half_cut_secrets() 
         line_len <= MAX_ATTEMPT_RECORD_BYTES,
         "attempt line exceeded 512 KB: {line_len}"
     );
+    let _ = s.wait_records(1).await;
     let raw = s.raw_traffic_bytes();
     assert!(
         !raw.contains("boundarycanary"),
@@ -2685,6 +2686,23 @@ async fn wait_for_attempts(traffic_dir: &Path, count: usize) -> Vec<AttemptRecor
     })
     .await;
     atts
+}
+
+async fn wait_for_client_records(traffic_dir: &Path, count: usize) -> Vec<TrafficRecord> {
+    let mut recs = Vec::new();
+    wait_until("client records written", WAIT, || {
+        recs.clear();
+        if let Ok(entries) = fs::read_dir(traffic_dir) {
+            for e in entries.flatten() {
+                if e.path().extension().and_then(|x| x.to_str()) == Some("jsonl") {
+                    recs.extend(read_traffic_records(&e.path()).unwrap_or_default());
+                }
+            }
+        }
+        recs.len() >= count
+    })
+    .await;
+    recs
 }
 
 #[tokio::test]
@@ -3073,12 +3091,7 @@ async fn passthrough_chain_retries_cooldown_headers_query_and_truncation_capture
     // Expect 1 + 2 + 3 + 3 + 1 + 1 = 11 attempt records and 6 client records.
     let traffic_dir = data.join("traffic");
     let atts = wait_for_attempts(&traffic_dir, 11).await;
-    let mut client_recs = Vec::new();
-    for e in fs::read_dir(&traffic_dir).unwrap().flatten() {
-        if e.path().extension().and_then(|x| x.to_str()) == Some("jsonl") {
-            client_recs.extend(read_traffic_records(&e.path()).unwrap_or_default());
-        }
-    }
+    let client_recs = wait_for_client_records(&traffic_dir, 6).await;
     assert_eq!(client_recs.len(), 6);
 
     let parent_of = |conv: &str| {
@@ -3489,6 +3502,7 @@ async fn subscription_anthropic_and_antigravity_attempts_capture_system_placehol
 
     let traffic_dir = data.join("traffic");
     let atts = wait_for_attempts(&traffic_dir, 4).await;
+    let _ = wait_for_client_records(&traffic_dir, 3).await;
 
     let mut anth_atts: Vec<&AttemptRecord> = atts.iter().filter(|a| a.target.name == "anth").collect();
     anth_atts.sort_by_key(|a| a.n);
@@ -3645,12 +3659,7 @@ async fn agent_health_cache_emits_skipped_unhealthy_attempt() {
 
     let traffic_dir = data.join("traffic");
     let atts = wait_for_attempts(&traffic_dir, 4).await;
-    let mut recs = Vec::new();
-    for e in fs::read_dir(&traffic_dir).unwrap().flatten() {
-        if e.path().extension().and_then(|x| x.to_str()) == Some("jsonl") {
-            recs.extend(read_traffic_records(&e.path()).unwrap_or_default());
-        }
-    }
+    let recs = wait_for_client_records(&traffic_dir, 2).await;
     let c2_hash = keying::sha256_hex(b"header:s2-health-2")[..16].to_string();
     let p2 = recs
         .iter()
@@ -3760,12 +3769,7 @@ async fn agent_cooldown_emits_skipped_cooling_attempt() {
 
     let traffic_dir = data.join("traffic");
     let atts = wait_for_attempts(&traffic_dir, 4).await;
-    let mut recs = Vec::new();
-    for e in fs::read_dir(&traffic_dir).unwrap().flatten() {
-        if e.path().extension().and_then(|x| x.to_str()) == Some("jsonl") {
-            recs.extend(read_traffic_records(&e.path()).unwrap_or_default());
-        }
-    }
+    let recs = wait_for_client_records(&traffic_dir, 2).await;
     let c2_hash = keying::sha256_hex(b"header:s1-cooling-2")[..16].to_string();
     let p2 = recs
         .iter()
@@ -4134,6 +4138,7 @@ async fn fix_036_b1_json_escaped_secret_redacted_in_client_and_attempt() {
 
     let atts = wait_for_attempts(&traffic_dir, 1).await;
     assert_eq!(atts.len(), 1);
+    let _ = wait_for_client_records(&traffic_dir, 1).await;
     let mut raw = String::new();
     for e in fs::read_dir(&traffic_dir).unwrap().flatten() {
         raw.push_str(&fs::read_to_string(e.path()).unwrap());

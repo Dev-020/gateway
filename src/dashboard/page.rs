@@ -137,4 +137,137 @@ mod tests {
         assert!(html.contains("r.repair_text"));
         assert!(html.contains("r.repair_error"));
     }
+
+    #[test]
+    fn refresh_button_states_notices_and_header_match_contract() {
+        let html = HTML.as_str();
+        assert!(html.contains("refreshes every 2 s"));
+        assert!(!html.contains("refreshes every 2 s · read only"));
+        assert!(!html.contains("onclick="));
+
+        let btn_pos = html
+            .find("id=\"btn-subs-refresh\"")
+            .expect("refresh button missing");
+        let err_pos = html
+            .find("id=\"subs-refresh-error\"")
+            .expect("refresh error banner missing");
+        let subs_pos = html
+            .find("id=\"health-subs\"")
+            .expect("health-subs container missing");
+        assert!(
+            btn_pos < subs_pos && err_pos < subs_pos,
+            "refresh button and error banner must sit outside #health-subs"
+        );
+        assert!(html.contains("type=\"button\" id=\"btn-subs-refresh\""));
+        assert!(html.contains(".btn-refresh:disabled{color:var(--color-text-muted);cursor:default}"));
+        assert!(html.contains("/dashboard/api/usage/refresh"));
+        assert!(html.contains("method: 'POST'"));
+        assert!(html.contains("Refreshing…"));
+        assert!(html.contains("Refresh ("));
+        assert!(html.contains("Date.now()"));
+        assert!(html.contains("! Not updated: "));
+        assert!(html.contains("! Not updated."));
+        assert!(html.contains("Showing the earlier figures."));
+        assert!(html.contains("! Refresh failed: the gateway did not answer."));
+        assert!(html.contains("! Refresh failed (status "));
+        assert!(html.contains("refreshNotices"));
+
+        let fn_start = html
+            .find("async function refreshUsage()")
+            .expect("refreshUsage missing");
+        let fn_body = &html[fn_start..];
+        let fn_end = fn_body
+            .find("\n  }\n")
+            .expect("refreshUsage closing brace missing");
+        let refresh_fn = &fn_body[..fn_end];
+        let after_fetch = &refresh_fn[refresh_fn
+            .find("await fetch('/dashboard/api/usage/refresh'")
+            .expect("refresh fetch missing")..];
+        assert!(
+            after_fetch.contains("if (!state.token) return;"),
+            "refreshUsage must abort if locked out while fetch is in flight"
+        );
+        assert_eq!(
+            after_fetch.matches("if (!state.token) return;").count(),
+            3,
+            "refreshUsage must check !state.token after fetch and after both await res.json() calls"
+        );
+    }
+
+    #[test]
+    fn locked_page_signin_and_signout_match_contract() {
+        let html = HTML.as_str();
+        assert!(!html.contains("<form"), "locked page must not use a <form>");
+
+        for expected in [
+            "Run gateway dashboard --show | clip and paste the result here, or open with gateway dashboard.",
+            "Dashboard address or token",
+            "id=\"btn-signin\"",
+            "Remember on this browser",
+            "Anyone using this browser profile can then open the dashboard.",
+            "id=\"signin-msg\"",
+            "id=\"btn-signout\"",
+            "-webkit-text-security:disc",
+            "CSS.supports('-webkit-text-security', 'disc')",
+            "type = 'password'",
+            "That is not a dashboard address or token.",
+            "Signing in…",
+            "The gateway refused that token.",
+            "The gateway did not answer.",
+            "Sign-in failed (status ",
+            "The gateway did not answer. Retrying.",
+            "SIGNOUT_MARKER_KEY",
+            "SESSION_MARKER_KEY",
+            "localStorage",
+            "removeTokenIfMatches",
+            "isOwnSessionStale",
+            "tokenMarker",
+            "curMarker !== (state.tokenMarker || '')",
+            "authEpoch",
+            "addEventListener('storage'",
+        ] {
+            assert!(
+                html.contains(expected),
+                "missing expected token {expected:?} in dashboard.html"
+            );
+        }
+
+        let input_start = html
+            .find("<input id=\"signin-token\"")
+            .expect("signin-token input missing");
+        let input_end = html[input_start..]
+            .find('>')
+            .expect("signin-token closing bracket missing");
+        let input_tag = &html[input_start..=input_start + input_end];
+        assert!(
+            !input_tag.contains("name="),
+            "signin input must have no name attr: {input_tag}"
+        );
+        for attr in [
+            "type=\"text\"",
+            "autocomplete=\"off\"",
+            "autocapitalize=\"off\"",
+            "autocorrect=\"off\"",
+            "spellcheck=\"false\"",
+            "data-1p-ignore",
+            "data-lpignore=\"true\"",
+        ] {
+            assert!(
+                input_tag.contains(attr),
+                "signin input missing {attr}: {input_tag}"
+            );
+        }
+
+        let chk_start = html
+            .find("<input id=\"signin-remember\"")
+            .expect("signin-remember checkbox missing");
+        let chk_end = html[chk_start..]
+            .find('>')
+            .expect("signin-remember closing bracket missing");
+        let chk_tag = &html[chk_start..=chk_start + chk_end];
+        assert!(
+            !chk_tag.contains("checked"),
+            "remember checkbox must be off by default: {chk_tag}"
+        );
+    }
 }

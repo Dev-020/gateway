@@ -406,6 +406,61 @@ pub fn format_unix_rfc3339(ts: u64) -> String {
     format!("{y:04}-{mo:02}-{d:02}T{h:02}:{m:02}:{s:02}Z")
 }
 
+/// Parse UTC or offset RFC 3339 timestamp (`YYYY-MM-DDTHH:MM:SSZ` or `±HH:MM`) to Unix seconds.
+pub(crate) fn parse_rfc3339_unix(s: &str) -> Option<u64> {
+    let s = s.trim();
+    let (date, rest) = s.split_once(['T', 't'])?;
+    let (time_part, offset_secs): (&str, i64) = if let Some(tp) = rest.strip_suffix(['Z', 'z']) {
+        (tp, 0)
+    } else {
+        let pos = rest.rfind(['+', '-'])?;
+        let (tp, off) = rest.split_at(pos);
+        let sign: i64 = if off.starts_with('+') { 1 } else { -1 };
+        let (oh, om) = off[1..].split_once(':')?;
+        let hh: i64 = oh.parse().ok()?;
+        let mm: i64 = om.parse().ok()?;
+        if !(0..=23).contains(&hh) || !(0..=59).contains(&mm) {
+            return None;
+        }
+        (tp, sign * (hh * 3_600 + mm * 60))
+    };
+    let time_no_frac = time_part.split('.').next()?;
+    let mut d_it = date.split('-');
+    let y: i64 = d_it.next()?.parse().ok()?;
+    let m: i64 = d_it.next()?.parse().ok()?;
+    let d: i64 = d_it.next()?.parse().ok()?;
+    if d_it.next().is_some()
+        || !(1970..=9999).contains(&y)
+        || !(1..=12).contains(&m)
+        || !(1..=31).contains(&d)
+    {
+        return None;
+    }
+    let mut t_it = time_no_frac.split(':');
+    let hh: i64 = t_it.next()?.parse().ok()?;
+    let mm: i64 = t_it.next()?.parse().ok()?;
+    let ss: i64 = t_it.next()?.parse().ok()?;
+    if t_it.next().is_some() || !(0..=23).contains(&hh) || !(0..=59).contains(&mm) || !(0..=59).contains(&ss)
+    {
+        return None;
+    }
+    let days = days_from_civil(y, m, d)?;
+    let unix = days
+        .checked_mul(86_400)?
+        .checked_add(hh * 3_600 + mm * 60 + ss)?
+        .checked_sub(offset_secs)?;
+    u64::try_from(unix).ok()
+}
+
+fn days_from_civil(y: i64, m: i64, d: i64) -> Option<i64> {
+    let y = y.checked_sub(if m <= 2 { 1 } else { 0 })?;
+    let era = if y >= 0 { y } else { y.checked_sub(399)? } / 400;
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era.checked_mul(146_097)?.checked_add(doe)?.checked_sub(719_468)
+}
+
 /// Format an elapsed duration between `now` and `then` (Unix seconds) concisely.
 pub fn format_age(now: u64, then: u64) -> String {
     format_duration_short(now.saturating_sub(then))

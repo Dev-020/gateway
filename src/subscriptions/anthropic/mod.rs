@@ -26,7 +26,7 @@ use super::oauth::{
 };
 use super::{
     CLAUDE_CLI_USER_AGENT, SubscriptionAttempt, SubscriptionError, SubscriptionProvider, SubscriptionRequest,
-    UsageReport, UsageSource, UsageWindow, fallback_cached_usage, set_upstream_header,
+    UsageReport, UsageSource, UsageWindow, fallback_cached_usage, parse_rfc3339_unix, set_upstream_header,
 };
 pub use super::{format_age, format_unix_rfc3339};
 use crate::api::errors::OpenAiErrorResponse;
@@ -290,6 +290,37 @@ impl AnthropicSubscription {
 
     async fn fallback_cached_usage(&self) -> UsageReport {
         fallback_cached_usage(&self.store, None).await
+    }
+
+    async fn persist_usage_windows(&self, windows: &[UsageWindow]) {
+        if windows.is_empty() {
+            return;
+        }
+        let find_window = |label: &str| -> Option<RateLimitWindowSnapshot> {
+            windows
+                .iter()
+                .find(|w| w.label == label)
+                .map(|w| RateLimitWindowSnapshot {
+                    used_percent: w.used_percent,
+                    status: None,
+                    reset_at_unix: w.reset_at.as_deref().and_then(parse_rfc3339_unix),
+                })
+        };
+        let snap = RateLimitSnapshot {
+            captured_at_unix: self.store.now_unix(),
+            five_hour: find_window("5h"),
+            seven_day: find_window("7d"),
+            status: None,
+            reset_at_unix: None,
+            windows: windows.to_vec(),
+        };
+        if let Err(e) = self.store.write_usage_cache(snap).await {
+            tracing::debug!(
+                subscription = self.name(),
+                error = %e,
+                "failed to persist subscription usage cache"
+            );
+        }
     }
 
     /// Return cached `/v1/models` metadata, sharing one concurrent fetch across callers.
@@ -839,12 +870,16 @@ impl SubscriptionProvider for AnthropicSubscription {
         }
 
         match serde_json::from_slice::<AnthropicUsageResponse>(&bytes) {
-            Ok(parsed) => UsageReport {
-                name,
-                windows: parsed.into_windows(),
-                source: Some(UsageSource::Live),
-                note: None,
-            },
+            Ok(parsed) => {
+                let windows = parsed.into_windows();
+                self.persist_usage_windows(&windows).await;
+                UsageReport {
+                    name,
+                    windows,
+                    source: Some(UsageSource::Live),
+                    note: None,
+                }
+            }
             Err(_) => UsageReport {
                 name,
                 windows: Vec::new(),

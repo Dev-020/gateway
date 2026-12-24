@@ -1,5 +1,6 @@
-//! The monitoring dashboard's server side (#033 S2): its own token, the access rules, live-state
-//! snapshots and the read-only JSON APIs under `/dashboard/api/`.
+//! The monitoring dashboard's server side (#033 S2, #039): its own token, the access rules,
+//! live-state snapshots and the JSON APIs under `/dashboard/api/`, including the rate-limited
+//! `POST /dashboard/api/usage/refresh` action.
 //!
 //! - It exists only with `[dashboard] enabled = true` on a loopback `[server] bind`. Otherwise no
 //!   route is added and no token file is made.
@@ -14,6 +15,7 @@ pub mod api;
 pub mod index;
 pub mod live;
 pub mod page;
+pub mod refresh;
 
 use std::collections::HashSet;
 use std::io::{self, Write};
@@ -30,6 +32,7 @@ use crate::subscriptions::oauth::{
 
 use index::TrafficIndex;
 use live::{LiveAttempts, LiveRequests};
+use refresh::RefreshGate;
 
 /// The folder under the data folder that holds the token.
 const TOKEN_DIR: &str = "dashboard";
@@ -129,6 +132,7 @@ pub struct Dashboard {
     pub live_attempts: Arc<LiveAttempts>,
     traffic_index: Arc<Mutex<TrafficIndex>>,
     subscriptions: Vec<SubscriptionView>,
+    refresh: Arc<RefreshGate>,
 }
 
 impl Dashboard {
@@ -189,6 +193,7 @@ impl Dashboard {
             live_attempts: Arc::new(LiveAttempts::default()),
             traffic_index: Arc::new(Mutex::new(TrafficIndex::new(data_dir.join("traffic")))),
             subscriptions,
+            refresh: Arc::new(RefreshGate::default()),
         }))
     }
 }

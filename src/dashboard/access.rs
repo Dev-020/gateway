@@ -1,6 +1,8 @@
-//! Who may call a dashboard route. In this order: a loopback `Host` (against DNS rebinding), `GET`
-//! only, then the dashboard token as `Authorization: Bearer`. A refusal is a bare status with an
-//! empty body; every answer is `Cache-Control: no-store`, and no answer has a CORS header.
+//! Who may call a dashboard route. In this order: a loopback `Host` (against DNS rebinding), the
+//! route's method (`GET` via [`guard`] and [`page_guard`], `POST` via [`refresh_guard`]), then the
+//! dashboard token as `Authorization: Bearer` (and, on refresh, a single matching `Origin` if one
+//! is sent). A refusal is a bare status with an empty body; every answer is `Cache-Control:
+//! no-store` and `X-Content-Type-Options: nosniff`, and no answer has a CORS header.
 
 use std::sync::Arc;
 
@@ -76,7 +78,7 @@ fn has_token(headers: &HeaderMap, token: &Secret) -> bool {
     }
 }
 
-fn check_host_and_method(req: &Request, port: u16, bind: &str) -> Result<(), StatusCode> {
+fn check_host(req: &Request, port: u16, bind: &str) -> Result<(), StatusCode> {
     let mut hosts = req.headers().get_all(header::HOST).iter();
     let (Some(host), None) = (hosts.next(), hosts.next()) else {
         return Err(StatusCode::FORBIDDEN);
@@ -90,10 +92,38 @@ fn check_host_and_method(req: &Request, port: u16, bind: &str) -> Result<(), Sta
     {
         return Err(StatusCode::FORBIDDEN);
     }
+    Ok(())
+}
+
+fn check_host_and_method(req: &Request, port: u16, bind: &str) -> Result<(), StatusCode> {
+    check_host(req, port, bind)?;
     if req.method() != Method::GET {
         return Err(StatusCode::METHOD_NOT_ALLOWED);
     }
     Ok(())
+}
+
+/// If `Origin` is present, require exactly one value equal to `http://<Host>` (ASCII
+/// case-insensitive). `null` and any other origin are refused with 403.
+fn check_origin(headers: &HeaderMap) -> Result<(), StatusCode> {
+    let mut origins = headers.get_all(header::ORIGIN).iter();
+    let origin = match (origins.next(), origins.next()) {
+        (None, None) => return Ok(()),
+        (Some(o), None) => o,
+        _ => return Err(StatusCode::FORBIDDEN),
+    };
+    let Ok(origin) = origin.to_str() else {
+        return Err(StatusCode::FORBIDDEN);
+    };
+    let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) else {
+        return Err(StatusCode::FORBIDDEN);
+    };
+    let expected = format!("http://{host}");
+    if origin.eq_ignore_ascii_case(&expected) {
+        Ok(())
+    } else {
+        Err(StatusCode::FORBIDDEN)
+    }
 }
 
 fn check(req: &Request, token: &Secret, port: u16, bind: &str) -> Result<(), StatusCode> {
@@ -104,6 +134,17 @@ fn check(req: &Request, token: &Secret, port: u16, bind: &str) -> Result<(), Sta
     Ok(())
 }
 
+fn check_refresh(req: &Request, token: &Secret, port: u16, bind: &str) -> Result<(), StatusCode> {
+    check_host(req, port, bind)?;
+    if req.method() != Method::POST {
+        return Err(StatusCode::METHOD_NOT_ALLOWED);
+    }
+    if !has_token(req.headers(), token) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    check_origin(req.headers())
+}
+
 fn insert_common_headers(headers: &mut HeaderMap) {
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(
@@ -112,13 +153,26 @@ fn insert_common_headers(headers: &mut HeaderMap) {
     );
 }
 
-/// The layer on every dashboard API route.
+/// The layer on every read-only dashboard API route.
 pub async fn guard(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
     // The routes are only added when the dashboard is on.
     let Some(dashboard) = state.dashboard.as_ref() else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mut response = match check(&req, &dashboard.token, dashboard.port, &dashboard.bind) {
+        Ok(()) => next.run(req).await,
+        Err(status) => status.into_response(),
+    };
+    insert_common_headers(response.headers_mut());
+    response
+}
+
+/// The layer on `POST /dashboard/api/usage/refresh`.
+pub async fn refresh_guard(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
+    let Some(dashboard) = state.dashboard.as_ref() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let mut response = match check_refresh(&req, &dashboard.token, dashboard.port, &dashboard.bind) {
         Ok(()) => next.run(req).await,
         Err(status) => status.into_response(),
     };

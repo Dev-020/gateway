@@ -5,30 +5,73 @@
 <title>gateway dashboard</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{--page:#18281d;--panel:#233c2c;--raised:#30523c;}
+:root{
+  --green-900:#18281d;
+  --green-800:#233c2c;
+  --green-700:#30523c;
+  --green-300:#99D98C;
+  --lime-200:#D9ED92;
+  --lime-300:#B5E48C;
+  --teal-400:#52B69A;
+  --emerald-400:#76C893;
+  --blue-500:#168AAD;
+  --amber-300:#E9C46A;
+  --coral-300:#F4978E;
+  --color-surface-page:var(--green-900);
+  --color-surface-panel:var(--green-800);
+  --color-surface-raised:var(--green-700);
+  --color-border-default:var(--teal-400);
+  --color-border-subtle:var(--green-700);
+  --color-text-primary:var(--lime-200);
+  --color-text-subheading:var(--lime-300);
+  --color-text-muted:var(--green-300);
+  --color-text-title:var(--blue-500);
+  --color-text-on-fill:var(--green-900);
+  --color-selected:var(--green-300);
+  --color-status-ok:var(--lime-300);
+  --color-status-busy:var(--emerald-400);
+  --color-status-idle:var(--teal-400);
+  --color-status-warn:var(--amber-300);
+  --color-status-error:var(--coral-300);
+  --color-block-edge:var(--blue-500);
+  --font-family-base:"Segoe UI",system-ui,sans-serif;
+  --font-family-mono:ui-monospace,Consolas,monospace;
+  --font-size-title:19px;
+  --font-size-body:14px;
+  --font-size-small:13px;
+  --font-size-code:12.5px;
+  --font-size-label:12px;
+  --font-size-caption:11px;
+  --radius-control:4px;
+  --radius-card:5px;
+  --radius-panel:6px;
+  --radius-pill:10px;
+  --radius-round:50%;
+  --opacity-stale:.35;
+}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--page);color:#D9ED92;font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+body{background:var(--color-surface-page);color:var(--color-text-primary);font:var(--font-size-body)/1.45 var(--font-family-base)}
 a{color:inherit;text-decoration:none}
 button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
-header{display:flex;align-items:center;gap:22px;padding:12px 24px;background:var(--panel);color:#D9ED92;border-bottom:1px solid #52B69A;flex-wrap:wrap}
-header .name{font-size:19px;font-weight:700;color:#168AAD}
+header{display:flex;align-items:center;gap:22px;padding:12px 24px;background:var(--color-surface-panel);color:var(--color-text-primary);border-bottom:1px solid var(--color-border-default);flex-wrap:wrap}
+header .name{font-size:var(--font-size-title);font-weight:700;color:var(--color-text-title)}
 header span{display:flex;align-items:center;gap:7px}
 header .right{margin-left:auto}
 header .dot{border:0}
-nav{display:flex;gap:2px;padding:0 24px;background:var(--panel);border-bottom:1px solid #52B69A}
-nav a{padding:10px 22px;color:#99D98C;border-bottom:2px solid transparent;cursor:pointer}
-nav a.active{color:#D9ED92;border-bottom-color:#99D98C}
+nav{display:flex;gap:2px;padding:0 24px;background:var(--color-surface-panel);border-bottom:1px solid var(--color-border-default)}
+nav a{padding:10px 22px;color:var(--color-text-muted);border-bottom:2px solid transparent;cursor:pointer}
+nav a.active{color:var(--color-text-primary);border-bottom-color:var(--color-selected)}
 .view{display:none;padding:18px 24px}
 .view.active{display:block}
-.panel{background:var(--panel);border:1px solid #52B69A;border-radius:6px;padding:14px 16px;margin-bottom:14px}
-h2{font-size:19px;font-weight:700;color:#168AAD;margin-bottom:10px}
-h3{font-size:13px;font-weight:700;color:#B5E48C;margin:12px 0 6px}
-h3 .muted{color:#99D98C}
+.panel{background:var(--color-surface-panel);border:1px solid var(--color-border-default);border-radius:var(--radius-panel);padding:14px 16px;margin-bottom:14px}
+h2{font-size:var(--font-size-title);font-weight:700;color:var(--color-text-title);margin-bottom:10px}
+h3{font-size:var(--font-size-small);font-weight:700;color:var(--color-text-subheading);margin:12px 0 6px}
+h3 .muted{color:var(--color-text-muted)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media (max-width:960px){.two{grid-template-columns:1fr}}
-.tr{display:grid;grid-template-columns:var(--cols);gap:10px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--raised)}
+.tr{display:grid;grid-template-columns:var(--cols);gap:10px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--color-border-subtle)}
 .tr > div{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.th{color:#B5E48C;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #52B69A}
+.th{color:var(--color-text-subheading);font-weight:700;font-size:var(--font-size-label);text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid var(--color-border-default)}
 .cols-flight{--cols:1fr 1.6fr 1.3fr .7fr 1fr}
 .cols-attempts{--cols:.45fr 1.3fr 1.2fr 1.4fr .7fr .8fr 1fr}
 .cols-sessions{--cols:1fr 1fr .8fr 1fr .5fr 1.5fr}
@@ -38,83 +81,99 @@ h3 .muted{color:#99D98C}
 .cols-traffic-split{--cols:.7fr 1.2fr .8fr 1.4fr}
 .cols-failures{--cols:.9fr .5fr 1fr 1.2fr}
 .rowlink{display:block;cursor:pointer}
-.rowlink .tr:hover,.tr.sel{background:var(--raised)}
-.tr.sel{box-shadow:inset 4px 0 0 #D9ED92}
-.tr.rep{border-left:4px solid #E9C46A}
-.group{padding:9px 6px 5px;display:flex;gap:10px;align-items:center;color:#99D98C;border-bottom:1px solid #52B69A;flex-wrap:wrap}
-.group b{color:#D9ED92;font-weight:600}
-.pill{display:inline-block;padding:1px 9px;border-radius:10px;font-size:12px;border:1px solid;white-space:nowrap;background:var(--page)}
-.pill.ok{color:#B5E48C;border-color:#B5E48C}
-.pill.busy{color:var(--page);background:#76C893;border-color:#76C893;font-weight:700}
-.pill.idle{color:#52B69A;border-color:#52B69A}
-.pill.warn{color:#E9C46A;border-color:#E9C46A}
-.pill.err{color:#F4978E;border-color:#F4978E}
-.muted{color:#99D98C;font-weight:400}
+.rowlink .tr:hover,.tr.sel{background:var(--color-surface-raised)}
+.tr.sel{box-shadow:inset 4px 0 0 var(--color-text-primary)}
+.tr.rep{border-left:4px solid var(--color-status-warn)}
+.group{padding:9px 6px 5px;display:flex;gap:10px;align-items:center;color:var(--color-text-muted);border-bottom:1px solid var(--color-border-default);flex-wrap:wrap}
+.group b{color:var(--color-text-primary);font-weight:600}
+.pill{display:inline-block;padding:1px 9px;border-radius:var(--radius-pill);font-size:var(--font-size-label);border:1px solid;white-space:nowrap;background:var(--color-surface-page)}
+.pill.ok{color:var(--color-status-ok);border-color:var(--color-status-ok)}
+.pill.busy{color:var(--color-text-on-fill);background:var(--color-status-busy);border-color:var(--color-status-busy);font-weight:700}
+.pill.idle{color:var(--color-status-idle);border-color:var(--color-status-idle)}
+.pill.warn{color:var(--color-status-warn);border-color:var(--color-status-warn)}
+.pill.err{color:var(--color-status-error);border-color:var(--color-status-error)}
+.muted{color:var(--color-text-muted);font-weight:400}
 .filters{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
-.select{border:1px solid #52B69A;background:var(--page);border-radius:4px;padding:4px 10px;color:#D9ED92;font:inherit}
+.select{border:1px solid var(--color-border-default);background:var(--color-surface-page);border-radius:var(--radius-control);padding:4px 10px;color:var(--color-text-primary);font:inherit}
 .filters .muted{margin-left:auto}
 .split{display:grid;grid-template-columns:minmax(260px,.72fr) minmax(0,1.55fr);gap:14px;align-items:start}
 @media (max-width:1180px){.split{grid-template-columns:1fr}}
 .detail{margin-bottom:0}
-.timeline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 12px;padding:8px 10px;border:1px solid var(--raised);border-radius:4px;background:var(--page)}
-.tstep{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid #52B69A;border-radius:4px;background:var(--panel);font-size:12px;flex-wrap:wrap}
-.tstep.fail{border-color:#F4978E}
-.tstep.skip{border-color:#E9C46A}
-.tstep.run{border-color:#76C893}
-.tarrow{color:#99D98C;font-weight:700}
+.timeline{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 12px;padding:8px 10px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-control);background:var(--color-surface-page)}
+.tstep{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid var(--color-border-default);border-radius:var(--radius-control);background:var(--color-surface-panel);font-size:var(--font-size-label);flex-wrap:wrap}
+.tstep.fail{border-color:var(--color-status-error)}
+.tstep.skip{border-color:var(--color-status-warn)}
+.tstep.run{border-color:var(--color-status-busy)}
+.tarrow{color:var(--color-text-muted);font-weight:700}
 .detail-sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
 @media (max-width:1360px){.detail-sides{grid-template-columns:1fr}}
-.side-hdr{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#52B69A;border-bottom:1px solid var(--raised);padding-bottom:4px;margin:4px 0 8px}
-.att-card{border:1px solid #52B69A;border-radius:5px;padding:8px 10px;margin-bottom:10px;background:var(--page)}
-.att-card.fail{border-color:#F4978E}
-.att-card.skip{border-color:#E9C46A}
-.att-card.run{border-color:#76C893}
-.att-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;font-size:12.5px}
-.att-meta{font-size:12px;color:#99D98C;display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-.subsec{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#99D98C;margin:6px 0 3px}
+.side-hdr{font-size:var(--font-size-label);text-transform:uppercase;letter-spacing:.04em;color:var(--color-status-idle);border-bottom:1px solid var(--color-border-subtle);padding-bottom:4px;margin:4px 0 8px}
+.att-card{border:1px solid var(--color-border-default);border-radius:var(--radius-card);padding:8px 10px;margin-bottom:10px;background:var(--color-surface-page)}
+.att-card.fail{border-color:var(--color-status-error)}
+.att-card.skip{border-color:var(--color-status-warn)}
+.att-card.run{border-color:var(--color-status-busy)}
+.att-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;font-size:var(--font-size-code)}
+.att-meta{font-size:var(--font-size-label);color:var(--color-text-muted);display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.subsec{font-size:var(--font-size-caption);text-transform:uppercase;letter-spacing:.04em;color:var(--color-text-muted);margin:6px 0 3px}
 .dhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .dhead h2{margin-bottom:10px;word-break:break-all}
-.close{color:#99D98C;cursor:pointer;white-space:nowrap}
-.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding-bottom:10px;border-bottom:1px solid #52B69A}
-label{display:block;font-size:11px;text-transform:uppercase;color:#99D98C}
+.close{color:var(--color-text-muted);cursor:pointer;white-space:nowrap}
+.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding-bottom:10px;border-bottom:1px solid var(--color-border-default)}
+label{display:block;font-size:var(--font-size-caption);text-transform:uppercase;color:var(--color-text-muted)}
 .seg{display:flex;gap:6px;margin-top:10px;align-items:center;flex-wrap:wrap}
-.seg button{border:1px solid #52B69A;background:var(--page);border-radius:4px;padding:2px 12px;color:#D9ED92;font-size:12px}
-.seg .on{background:#99D98C;border-color:#99D98C;color:var(--page);font-weight:700}
-.block{border:1px solid var(--raised);border-left:4px solid #168AAD;border-radius:4px;padding:6px 10px;margin-bottom:6px;background:var(--page)}
-.block.tool{border-left-color:#B5E48C}
-.block.rep{border-left-color:#E9C46A}
-.block.errb{border-left-color:#F4978E;margin-top:8px}
-.bt{font-size:12px;color:#99D98C;margin-bottom:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.seg button{border:1px solid var(--color-border-default);background:var(--color-surface-page);border-radius:var(--radius-control);padding:2px 12px;color:var(--color-text-primary);font-size:var(--font-size-label)}
+.seg .on{background:var(--color-selected);border-color:var(--color-selected);color:var(--color-text-on-fill);font-weight:700}
+.block{border:1px solid var(--color-border-subtle);border-left:4px solid var(--color-block-edge);border-radius:var(--radius-control);padding:6px 10px;margin-bottom:6px;background:var(--color-surface-page)}
+.block.tool{border-left-color:var(--color-status-ok)}
+.block.rep{border-left-color:var(--color-status-warn)}
+.block.errb{border-left-color:var(--color-status-error);margin-top:8px}
+.bt{font-size:var(--font-size-label);color:var(--color-text-muted);margin-bottom:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bbody{white-space:pre-wrap;word-break:break-word;line-height:1.45}
-.bbody.indented{padding-left:12px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.bbody.indented{padding-left:12px;font-family:var(--font-family-mono);font-size:var(--font-size-code)}
 details.block > summary.bt{cursor:pointer;list-style:none}
 details.block > summary.bt::-webkit-details-marker{display:none}
-.errt{color:#F4978E}
-.chip{display:inline-block;margin-top:4px;margin-right:6px;border:1px dashed #52B69A;border-radius:4px;padding:1px 10px;font-size:12px;color:#99D98C}
-.finish{font-size:12px;color:#99D98C;margin-top:6px}
-.raw-json{border:1px solid var(--raised);border-radius:4px;padding:10px;margin-top:10px;background:var(--page);color:#D9ED92;font:12.5px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;overflow-x:auto}
+.errt{color:var(--color-status-error)}
+.chip{display:inline-block;margin-top:4px;margin-right:6px;border:1px dashed var(--color-border-default);border-radius:var(--radius-control);padding:1px 10px;font-size:var(--font-size-label);color:var(--color-text-muted)}
+.finish{font-size:var(--font-size-label);color:var(--color-text-muted);margin-top:6px}
+.raw-json{border:1px solid var(--color-border-subtle);border-radius:var(--radius-control);padding:10px;margin-top:10px;background:var(--color-surface-page);color:var(--color-text-primary);font:var(--font-size-code)/1.45 var(--font-family-mono);white-space:pre-wrap;word-break:break-word;overflow-x:auto}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:start}
 @media (max-width:1040px){.grid{grid-template-columns:1fr}}
 .grid .panel{margin:0;min-height:300px}
-.kv{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--raised)}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--color-border-subtle)}
 .kv span{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .kv.kv-plain{padding:0;border-bottom:none}
 .kv-name{flex-shrink:0;white-space:nowrap}
-.agent-msg{font-size:12px;color:#99D98C;margin-top:4px;word-break:break-word}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#99D98C;flex-shrink:0}
-.dot.err{background:#F4978E}
-.meter{height:8px;border-radius:4px;background:var(--page);border:1px solid #52B69A;flex:1;margin:4px 0;overflow:hidden}
-.meter b{display:block;height:100%;background:#76C893;border-radius:4px;width:0%}
-.meter b.warn{background:#E9C46A}
-.meter b.stale{background:#52B69A;opacity:.35}
-.asof{font-size:12px;color:#99D98C;margin-top:2px}
-.sub{padding:8px 0;border-bottom:1px solid var(--raised)}
-.q{display:grid;grid-template-columns:110px 1fr 120px;gap:10px;align-items:center;font-size:12px;color:#99D98C;margin-top:4px}
-.notice{padding:8px 12px;margin-bottom:10px;border:1px solid #E9C46A;border-radius:4px;background:var(--page);color:#E9C46A;font-size:13px}
-.notice.info{border-color:#52B69A;color:#99D98C}
-.empty{padding:12px 6px;color:#99D98C}
+.agent-msg{font-size:var(--font-size-label);color:var(--color-text-muted);margin-top:4px;word-break:break-word}
+.dot{display:inline-block;width:10px;height:10px;border-radius:var(--radius-round);background:var(--color-text-muted);flex-shrink:0}
+.dot.err{background:var(--color-status-error)}
+.meter{height:8px;border-radius:var(--radius-control);background:var(--color-surface-page);border:1px solid var(--color-border-default);flex:1;margin:4px 0;overflow:hidden}
+.meter b{display:block;height:100%;background:var(--color-status-busy);border-radius:var(--radius-control);width:0%}
+.meter b.warn{background:var(--color-status-warn)}
+.meter b.stale{background:var(--color-status-idle);opacity:var(--opacity-stale)}
+.asof{font-size:var(--font-size-label);color:var(--color-text-muted);margin-top:2px}
+.sub{padding:8px 0;border-bottom:1px solid var(--color-border-subtle)}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.panel-head h2{margin-bottom:0}
+.btn-refresh{border:1px solid var(--color-border-default);background:var(--color-surface-page);border-radius:var(--radius-control);padding:2px 10px;color:var(--color-text-primary);font-size:var(--font-size-label);white-space:nowrap}
+.btn-refresh:disabled{color:var(--color-text-muted);cursor:default}
+.sub-notice{margin:6px 0 4px}
+.q{display:grid;grid-template-columns:110px 1fr 120px;gap:10px;align-items:center;font-size:var(--font-size-label);color:var(--color-text-muted);margin-top:4px}
+.notice{padding:8px 12px;margin-bottom:10px;border:1px solid var(--color-status-warn);border-radius:var(--radius-control);background:var(--color-surface-page);color:var(--color-status-warn);font-size:var(--font-size-small)}
+.notice.info{border-color:var(--color-border-default);color:var(--color-text-muted)}
+.empty{padding:12px 6px;color:var(--color-text-muted)}
 .locked{max-width:460px;margin:80px auto;text-align:center}
 .locked p{margin-top:8px}
+.signin-box{margin-top:16px;text-align:left}
+.signin-label{display:block;font-size:var(--font-size-label);text-transform:none;color:var(--color-text-muted);margin-bottom:6px}
+.signin-row{display:flex;gap:8px;align-items:center}
+.signin-input{flex:1;min-width:0;border:1px solid var(--color-border-default);background:var(--color-surface-page);border-radius:var(--radius-control);padding:6px 10px;color:var(--color-text-primary);font:var(--font-size-body)/1.3 var(--font-family-base);-webkit-text-security:disc}
+.btn-signin{border:1px solid var(--color-border-default);background:var(--color-surface-page);border-radius:var(--radius-control);padding:6px 14px;color:var(--color-text-primary);font-size:var(--font-size-body);white-space:nowrap}
+.btn-signin:disabled{color:var(--color-text-muted);cursor:default}
+.signin-remember{display:flex;align-items:flex-start;gap:8px;margin-top:12px;color:var(--color-text-primary);font-size:var(--font-size-small);text-transform:none;cursor:pointer}
+.signin-remember input[type="checkbox"]{margin-top:3px;accent-color:var(--color-selected)}
+.signin-warn{color:var(--color-text-muted);font-size:var(--font-size-label);margin-top:2px;margin-left:22px}
+.signin-msg{min-height:1.4em;margin-top:10px;font-size:var(--font-size-small);color:var(--color-status-error)}
+.btn-signout{border:1px solid var(--color-border-default);background:var(--color-surface-page);border-radius:var(--radius-control);padding:2px 10px;color:var(--color-text-primary);font-size:var(--font-size-label);white-space:nowrap}
 .tc-gap{margin-top:6px}
 .hidden{display:none!important}
 </style>
@@ -122,7 +181,20 @@ details.block > summary.bt::-webkit-details-marker{display:none}
 <body>
 <div id="locked-view" class="panel locked">
   <h2>gateway</h2>
-  <p class="muted">open with gateway dashboard</p>
+  <p class="muted">Run gateway dashboard --show | clip and paste the result here, or open with gateway dashboard.</p>
+  <div class="signin-box">
+    <label for="signin-token" class="signin-label">Dashboard address or token</label>
+    <div class="signin-row">
+      <input id="signin-token" class="signin-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true">
+      <button type="button" id="btn-signin" class="btn-signin">Sign in</button>
+    </div>
+    <label class="signin-remember">
+      <input id="signin-remember" type="checkbox">
+      <span>Remember on this browser</span>
+    </label>
+    <div class="signin-warn">Anyone using this browser profile can then open the dashboard.</div>
+    <div id="signin-msg" class="signin-msg" role="status" aria-live="polite"></div>
+  </div>
 </div>
 
 <div id="app-shell" class="hidden">
@@ -132,7 +204,8 @@ details.block > summary.bt::-webkit-details-marker{display:none}
     <span>Uptime <span id="hdr-uptime">—</span></span>
     <span>Port <span id="hdr-port">—</span></span>
     <span><i class="dot" id="hdr-dot"></i><span id="hdr-status">healthy</span></span>
-    <span class="right muted">refreshes every 2 s · read only</span>
+    <span class="right muted">refreshes every 2 s</span>
+    <button type="button" id="btn-signout" class="btn-signout">Sign out</button>
   </header>
   <nav>
     <a href="#now" data-tab="now" class="active">Now</a>
@@ -221,7 +294,14 @@ details.block > summary.bt::-webkit-details-marker{display:none}
       <div class="grid">
         <section class="panel card"><h2>Gateway</h2><div id="health-gateway"></div></section>
         <section class="panel card"><h2>Agents</h2><div id="health-agents"></div></section>
-        <section class="panel card"><h2>Subscriptions and quota windows</h2><div id="health-subs"></div></section>
+        <section class="panel card">
+          <div class="panel-head">
+            <h2>Subscriptions and quota windows</h2>
+            <button type="button" id="btn-subs-refresh" class="btn-refresh hidden">Refresh</button>
+          </div>
+          <div id="subs-refresh-error" class="notice hidden"></div>
+          <div id="health-subs"></div>
+        </section>
         <section class="panel card"><h2>Upstreams</h2><div id="health-upstreams"></div></section>
         <section class="panel card">
           <h2>Recent failures</h2>
@@ -241,10 +321,16 @@ details.block > summary.bt::-webkit-details-marker{display:none}
   'use strict';
 
   const TOKEN_KEY = 'gateway_dashboard_token';
+  const SIGNOUT_MARKER_KEY = 'gateway_dashboard_signout';
+  const SESSION_MARKER_KEY = 'gateway_dashboard_token_marker';
   const POLL_MS = 2000;
 
   const state = {
     token: null,
+    tokenMarker: null,
+    authEpoch: 0,
+    pendingHashToken: false,
+    signingIn: false,
     tab: 'now',
     selectedId: null,
     detailMode: 'formatted',
@@ -261,6 +347,11 @@ details.block > summary.bt::-webkit-details-marker{display:none}
     pollTimer: null,
     pollInFlight: false,
     authenticated: false,
+    refreshStatus: 'idle',
+    refreshDeadline: 0,
+    refreshTimer: null,
+    refreshError: null,
+    refreshNotices: new Map(),
   };
 
   const el = (id) => document.getElementById(id);
@@ -343,13 +434,97 @@ details.block > summary.bt::-webkit-details-marker{display:none}
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
-  function lockOut() {
+  function readSignoutMarker() {
+    try { return localStorage.getItem(SIGNOUT_MARKER_KEY) || ''; } catch (_) { return ''; }
+  }
+
+  function storeSessionToken(tok) {
+    try {
+      sessionStorage.setItem(TOKEN_KEY, tok);
+      sessionStorage.setItem(SESSION_MARKER_KEY, readSignoutMarker());
+    } catch (_) {}
+  }
+
+  function storeToken(tok, remember) {
+    const marker = readSignoutMarker();
+    if (remember) {
+      try { localStorage.setItem(TOKEN_KEY, tok); } catch (_) {}
+      try {
+        sessionStorage.removeItem(TOKEN_KEY);
+        sessionStorage.removeItem(SESSION_MARKER_KEY);
+      } catch (_) {}
+    } else {
+      try {
+        sessionStorage.setItem(TOKEN_KEY, tok);
+        sessionStorage.setItem(SESSION_MARKER_KEY, marker);
+      } catch (_) {}
+      try { localStorage.removeItem(TOKEN_KEY); } catch (_) {}
+    }
+    state.tokenMarker = marker;
+  }
+
+  function clearOwnSessionToken() {
+    try {
+      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(SESSION_MARKER_KEY);
+    } catch (_) {}
+  }
+
+  function removeTokenIfMatches(storage, tok) {
+    if (!tok) return;
+    try {
+      const cur = storage.getItem(TOKEN_KEY);
+      if (cur && cur.toLowerCase() === tok.toLowerCase()) {
+        storage.removeItem(TOKEN_KEY);
+        if (storage === sessionStorage) {
+          storage.removeItem(SESSION_MARKER_KEY);
+        }
+      }
+    } catch (_) {}
+  }
+
+  function isOwnSessionStale() {
+    const curMarker = readSignoutMarker();
+    if (!curMarker) return false;
+    let savedMarker = '';
+    try { savedMarker = sessionStorage.getItem(SESSION_MARKER_KEY) || ''; } catch (_) {}
+    return savedMarker !== curMarker;
+  }
+
+  function setSigninMsg(text) {
+    el('signin-msg').textContent = text || '';
+  }
+
+  function parseSigninInput(raw) {
+    const trimmed = String(raw || '').trim();
+    if (/^[0-9a-f]{64}$/i.test(trimmed)) return trimmed.toLowerCase();
+    const m = trimmed.match(/^https?:\/\/[^\s#]+\/dashboard#token=([0-9a-f]{64})$/i);
+    if (m) return m[1].toLowerCase();
+    return null;
+  }
+
+  function lockOut(opts) {
+    const keepMsg = Boolean(opts && opts.keepMsg);
     state.authenticated = false;
     state.token = null;
-    try { sessionStorage.removeItem(TOKEN_KEY); } catch (_) {}
+    state.tokenMarker = null;
+    state.pendingHashToken = false;
+    state.authEpoch += 1;
+    if (!opts || !opts.keepStores) {
+      clearOwnSessionToken();
+    }
     stopPoll();
+    stopRefreshTimer();
+    state.refreshStatus = 'idle';
+    state.refreshDeadline = 0;
+    state.refreshError = null;
+    state.refreshNotices.clear();
+    el('btn-subs-refresh').classList.add('hidden');
+    el('subs-refresh-error').classList.add('hidden');
+    el('subs-refresh-error').textContent = '';
     el('app-shell').classList.add('hidden');
     el('locked-view').classList.remove('hidden');
+    if (!keepMsg) setSigninMsg('');
     clearChildren(el('now-requests'));
     clearChildren(el('now-attempts'));
     clearChildren(el('now-sessions'));
@@ -365,6 +540,109 @@ details.block > summary.bt::-webkit-details-marker{display:none}
     clearChildren(el('health-disk'));
   }
 
+  function refuseToken(tok) {
+    removeTokenIfMatches(sessionStorage, tok);
+    removeTokenIfMatches(localStorage, tok);
+    if (tok && state.token && tok.toLowerCase() === state.token.toLowerCase()) {
+      const keepMsg = el('signin-msg').textContent !== 'The gateway did not answer. Retrying.';
+      lockOut({ keepStores: true, keepMsg });
+    }
+  }
+
+  function signOut() {
+    const marker = String(Date.now()) + ':' + Math.random().toString(36).slice(2);
+    try { localStorage.setItem(SIGNOUT_MARKER_KEY, marker); } catch (_) {}
+    try { localStorage.removeItem(TOKEN_KEY); } catch (_) {}
+    clearOwnSessionToken();
+    el('signin-remember').checked = false;
+    lockOut({ keepStores: true });
+  }
+
+  async function submitSignin() {
+    if (state.signingIn) return;
+    const input = el('signin-token');
+    const raw = input.value;
+    input.value = '';
+    const tok = parseSigninInput(raw);
+    if (!tok) {
+      setSigninMsg('That is not a dashboard address or token.');
+      return;
+    }
+    const remember = el('signin-remember').checked;
+    const startMarker = readSignoutMarker();
+    const btn = el('btn-signin');
+    state.signingIn = true;
+    btn.disabled = true;
+    btn.textContent = 'Signing in…';
+    setSigninMsg('');
+    let res;
+    try {
+      res = await fetch('/dashboard/api/health', {
+        method: 'GET',
+        headers: { 'Authorization': 'Bearer ' + tok },
+        cache: 'no-store',
+      });
+    } catch (_) {
+      state.signingIn = false;
+      btn.disabled = false;
+      btn.textContent = 'Sign in';
+      if (readSignoutMarker() !== startMarker) return;
+      setSigninMsg('The gateway did not answer.');
+      return;
+    }
+    if (readSignoutMarker() !== startMarker) {
+      state.signingIn = false;
+      btn.disabled = false;
+      btn.textContent = 'Sign in';
+      return;
+    }
+    if (res.status === 401) {
+      removeTokenIfMatches(sessionStorage, tok);
+      removeTokenIfMatches(localStorage, tok);
+      state.signingIn = false;
+      btn.disabled = false;
+      btn.textContent = 'Sign in';
+      if (state.token && tok === state.token.toLowerCase()) {
+        lockOut({ keepStores: true });
+      }
+      setSigninMsg('The gateway refused that token.');
+      return;
+    }
+    if (res.status !== 200) {
+      state.signingIn = false;
+      btn.disabled = false;
+      btn.textContent = 'Sign in';
+      setSigninMsg('Sign-in failed (status ' + res.status + ').');
+      return;
+    }
+    let health = null;
+    try {
+      health = await res.json();
+    } catch (_) {
+      state.signingIn = false;
+      btn.disabled = false;
+      btn.textContent = 'Sign in';
+      if (readSignoutMarker() !== startMarker) return;
+      setSigninMsg('Sign-in failed (status 200).');
+      return;
+    }
+    state.signingIn = false;
+    btn.disabled = false;
+    btn.textContent = 'Sign in';
+    if (readSignoutMarker() !== startMarker) return;
+    storeToken(tok, remember);
+    state.pendingHashToken = false;
+    state.token = tok;
+    state.authEpoch += 1;
+    state.authenticated = true;
+    setSigninMsg('');
+    el('locked-view').classList.add('hidden');
+    el('app-shell').classList.remove('hidden');
+    renderHeader(health);
+    switchTab(state.tab);
+    startPoll();
+  }
+
   function readInitialToken() {
     const hash = location.hash || '';
     if (hash.includes('token=')) {
@@ -373,31 +651,56 @@ details.block > summary.bt::-webkit-details-marker{display:none}
       history.replaceState(null, '', location.pathname + location.search + view);
       if (!m) return null;
       const tok = m[1].toLowerCase();
-      try { sessionStorage.setItem(TOKEN_KEY, tok); } catch (_) {}
+      storeSessionToken(tok);
+      state.tokenMarker = readSignoutMarker();
+      state.pendingHashToken = true;
       return tok;
     }
     try {
       const saved = sessionStorage.getItem(TOKEN_KEY);
-      if (saved && /^[0-9a-f]{64}$/i.test(saved)) return saved;
+      if (saved && /^[0-9a-f]{64}$/i.test(saved)) {
+        if (isOwnSessionStale()) {
+          clearOwnSessionToken();
+          return null;
+        }
+        state.tokenMarker = sessionStorage.getItem(SESSION_MARKER_KEY) || '';
+        return saved.toLowerCase();
+      }
+    } catch (_) {}
+    try {
+      const remembered = localStorage.getItem(TOKEN_KEY);
+      if (remembered && /^[0-9a-f]{64}$/i.test(remembered)) {
+        state.tokenMarker = readSignoutMarker();
+        return remembered.toLowerCase();
+      }
     } catch (_) {}
     return null;
   }
 
   async function apiGet(path) {
-    if (!state.token) throw { status: 401 };
+    if (!state.token) throw { status: 401, stale: true };
+    const sentToken = state.token;
+    const sentEpoch = state.authEpoch;
     const res = await fetch('/dashboard/api/' + path, {
       method: 'GET',
-      headers: { 'Authorization': 'Bearer ' + state.token },
+      headers: { 'Authorization': 'Bearer ' + sentToken },
       cache: 'no-store',
     });
+    if (sentToken !== state.token || sentEpoch !== state.authEpoch) {
+      throw { stale: true };
+    }
     if (res.status === 401) {
-      lockOut();
+      refuseToken(sentToken);
       throw { status: 401 };
     }
     if (!res.ok) {
       throw { status: res.status };
     }
-    return await res.json();
+    const data = await res.json();
+    if (sentToken !== state.token || sentEpoch !== state.authEpoch) {
+      throw { stale: true };
+    }
+    return data;
   }
 
   function setHeaderStatus(healthy, text) {
@@ -1526,7 +1829,7 @@ details.block > summary.bt::-webkit-details-marker{display:none}
         updateTrafficLayoutHeader(false);
         return;
       }
-      if (e && e.status === 401) {
+      if (e && (e.status === 401 || e.stale)) {
         return;
       }
       console.error('Failed to open traffic record', id, e);
@@ -1554,6 +1857,156 @@ details.block > summary.bt::-webkit-details-marker{display:none}
     row.appendChild(left);
     row.appendChild(right);
     return row;
+  }
+
+  function stopRefreshTimer() {
+    if (state.refreshTimer !== null) {
+      clearInterval(state.refreshTimer);
+      state.refreshTimer = null;
+    }
+  }
+
+  function formatRefreshNotice(note, hasEarlier) {
+    const cleaned = (typeof note === 'string') ? note.trim().replace(/\.+$/, '') : '';
+    let text = cleaned ? ('! Not updated: ' + cleaned + '.') : '! Not updated.';
+    if (hasEarlier) text += ' Showing the earlier figures.';
+    return text;
+  }
+
+  function updateRefreshUI() {
+    const btn = el('btn-subs-refresh');
+    if (state.refreshStatus === 'running') {
+      btn.disabled = true;
+      btn.textContent = 'Refreshing…';
+    } else if (state.refreshStatus === 'busy') {
+      const left = Math.ceil((state.refreshDeadline - Date.now()) / 1000);
+      if (left > 0) {
+        btn.disabled = true;
+        btn.textContent = 'Refreshing…';
+      } else {
+        stopRefreshTimer();
+        state.refreshStatus = 'idle';
+        btn.disabled = false;
+        btn.textContent = 'Refresh';
+      }
+    } else if (state.refreshStatus === 'cooldown') {
+      const left = Math.ceil((state.refreshDeadline - Date.now()) / 1000);
+      if (left > 0) {
+        btn.disabled = true;
+        btn.textContent = 'Refresh (' + left + ' s)';
+      } else {
+        stopRefreshTimer();
+        state.refreshStatus = 'idle';
+        btn.disabled = false;
+        btn.textContent = 'Refresh';
+      }
+    } else {
+      btn.disabled = false;
+      btn.textContent = 'Refresh';
+    }
+
+    const errEl = el('subs-refresh-error');
+    if (state.refreshError) {
+      errEl.textContent = state.refreshError;
+      errEl.classList.remove('hidden');
+    } else {
+      errEl.textContent = '';
+      errEl.classList.add('hidden');
+    }
+  }
+
+  function startRefreshCountdown(status, seconds) {
+    stopRefreshTimer();
+    const sec = Math.max(0, Math.ceil(Number(seconds) || 0));
+    if (sec <= 0) {
+      state.refreshStatus = 'idle';
+      state.refreshDeadline = 0;
+      updateRefreshUI();
+      return;
+    }
+    state.refreshStatus = status;
+    state.refreshDeadline = Date.now() + sec * 1000;
+    updateRefreshUI();
+    state.refreshTimer = setInterval(updateRefreshUI, 250);
+  }
+
+  async function refreshUsage() {
+    if (!state.token || state.refreshStatus !== 'idle') return;
+    const sentToken = state.token;
+    const sentEpoch = state.authEpoch;
+    const pressedAt = Date.now();
+    state.refreshStatus = 'running';
+    state.refreshError = null;
+    updateRefreshUI();
+    let res;
+    try {
+      res = await fetch('/dashboard/api/usage/refresh', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + sentToken },
+        cache: 'no-store',
+      });
+    } catch (_) {
+      if (sentToken !== state.token || sentEpoch !== state.authEpoch) return;
+      state.refreshStatus = 'idle';
+      state.refreshError = '! Refresh failed: the gateway did not answer.';
+      updateRefreshUI();
+      return;
+    }
+    if (!state.token) return;
+    if (sentToken !== state.token || sentEpoch !== state.authEpoch) return;
+    if (res.status === 401) {
+      refuseToken(sentToken);
+      return;
+    }
+    if (res.status === 409) {
+      startRefreshCountdown('busy', 5);
+      return;
+    }
+    if (res.status === 429) {
+      let retry = 0;
+      try {
+        const body = await res.json();
+        if (!state.token) return;
+        if (sentToken !== state.token || sentEpoch !== state.authEpoch) return;
+        if (body && typeof body.retry_after_seconds === 'number') retry = body.retry_after_seconds;
+      } catch (_) {}
+      if (retry <= 0) {
+        const hdr = Number(res.headers.get('Retry-After'));
+        if (!Number.isNaN(hdr) && hdr > 0) retry = hdr;
+      }
+      startRefreshCountdown('cooldown', retry > 0 ? retry : 1);
+      return;
+    }
+    if (res.status === 200) {
+      let body = null;
+      try {
+        body = await res.json();
+        if (!state.token) return;
+        if (sentToken !== state.token || sentEpoch !== state.authEpoch) return;
+      } catch (_) {
+        if (sentToken !== state.token || sentEpoch !== state.authEpoch) return;
+        state.refreshStatus = 'idle';
+        state.refreshError = '! Refresh failed (status 200).';
+        updateRefreshUI();
+        return;
+      }
+      const nextNotices = new Map();
+      const entries = (body && Array.isArray(body.subscriptions)) ? body.subscriptions : [];
+      for (const entry of entries) {
+        if (!entry || !entry.name) continue;
+        if (entry.result === 'failed' || entry.result === 'cached') {
+          nextNotices.set(entry.name, { note: entry.note ?? null, pressedAt });
+        }
+      }
+      state.refreshNotices = nextNotices;
+      const retry = (body && typeof body.retry_after_seconds === 'number') ? body.retry_after_seconds : 0;
+      startRefreshCountdown('cooldown', retry);
+      await pollOnce();
+      return;
+    }
+    state.refreshStatus = 'idle';
+    state.refreshError = '! Refresh failed (status ' + res.status + ').';
+    updateRefreshUI();
   }
 
   function renderHealth(h) {
@@ -1605,9 +2058,16 @@ details.block > summary.bt::-webkit-details-marker{display:none}
     // 3. Subscriptions and quota windows
     const subFrag = document.createDocumentFragment();
     const subs = Array.isArray(h.subscriptions) ? h.subscriptions : [];
+    const btnRefresh = el('btn-subs-refresh');
     if (subs.length === 0) {
+      btnRefresh.classList.add('hidden');
+      state.refreshError = null;
+      el('subs-refresh-error').classList.add('hidden');
+      el('subs-refresh-error').textContent = '';
       subFrag.appendChild(mk('div', 'empty', 'No subscriptions configured.'));
     } else {
+      btnRefresh.classList.remove('hidden');
+      updateRefreshUI();
       for (const s of subs) {
         const box = mk('div', 'sub');
         const head = mk('div', 'kv');
@@ -1636,6 +2096,16 @@ details.block > summary.bt::-webkit-details-marker{display:none}
 
         if (s.quota && s.quota.captured_at) {
           box.appendChild(mk('div', 'asof', 'quota as of ' + fmtAsOf(s.quota.captured_at)));
+        }
+        const hasEarlier = Boolean(s.quota && Array.isArray(s.quota.windows) && s.quota.windows.length > 0);
+        const notice = state.refreshNotices.get(s.name);
+        if (notice) {
+          const capMs = (s.quota && s.quota.captured_at) ? Date.parse(s.quota.captured_at) : NaN;
+          if (!Number.isNaN(capMs) && capMs > notice.pressedAt) {
+            state.refreshNotices.delete(s.name);
+          } else {
+            box.appendChild(mk('div', 'notice sub-notice', formatRefreshNotice(notice.note, hasEarlier)));
+          }
         }
         if (s.quota && Array.isArray(s.quota.windows)) {
           for (const w of s.quota.windows) {
@@ -1751,17 +2221,38 @@ details.block > summary.bt::-webkit-details-marker{display:none}
   async function pollOnce() {
     if (!state.token || state.pollInFlight) return;
     if (document.visibilityState === 'hidden') return;
+    const curMarker = readSignoutMarker();
+    if (curMarker !== '' && curMarker !== (state.tokenMarker || '')) {
+      clearOwnSessionToken();
+      el('signin-remember').checked = false;
+      lockOut({ keepStores: true });
+      return;
+    }
+    const sentToken = state.token;
+    const sentEpoch = state.authEpoch;
     state.pollInFlight = true;
     try {
       const health = await apiGet('health');
+      if (sentToken !== state.token || sentEpoch !== state.authEpoch) return;
+      if (state.pendingHashToken) {
+        state.pendingHashToken = false;
+        try {
+          if (localStorage.getItem(TOKEN_KEY)) {
+            localStorage.setItem(TOKEN_KEY, sentToken);
+            clearOwnSessionToken();
+          }
+        } catch (_) {}
+      }
       if (!state.authenticated) {
         state.authenticated = true;
+        setSigninMsg('');
         el('locked-view').classList.add('hidden');
         el('app-shell').classList.remove('hidden');
       }
       renderHeader(health);
       if (state.tab === 'now') {
         const now = await apiGet('now');
+        if (sentToken !== state.token || sentEpoch !== state.authEpoch) return;
         renderNow(now);
       } else if (state.tab === 'traffic') {
         const qs = trafficQueryString();
@@ -1769,6 +2260,7 @@ details.block > summary.bt::-webkit-details-marker{display:none}
           apiGet(qs ? ('traffic?' + qs) : 'traffic'),
           apiGet('now'),
         ]);
+        if (sentToken !== state.token || sentEpoch !== state.authEpoch) return;
         state.liveRequests = Array.isArray(now.requests) ? now.requests : [];
         state.liveAttempts = Array.isArray(now.attempts) ? now.attempts : [];
         if (state.selectedId) {
@@ -1777,10 +2269,12 @@ details.block > summary.bt::-webkit-details-marker{display:none}
           if (state.detailLive || lr || hasLiveAtt) {
             try {
               const rec = await apiGet('traffic/' + encodeURIComponent(state.selectedId));
+              if (sentToken !== state.token || sentEpoch !== state.authEpoch) return;
               state.detailLive = false;
               state.detailRecord = rec;
               renderDetail();
             } catch (e) {
+              if (e && e.stale) return;
               if (e && e.status === 404 && (lr || hasLiveAtt)) {
                 state.detailLive = true;
                 if (lr) {
@@ -1808,13 +2302,18 @@ details.block > summary.bt::-webkit-details-marker{display:none}
         renderTraffic(traffic);
       } else if (state.tab === 'health') {
         const meta = await apiGet('traffic?limit=1');
+        if (sentToken !== state.token || sentEpoch !== state.authEpoch) return;
         if (typeof meta.max_mb === 'number') state.maxMb = meta.max_mb;
         if (typeof meta.keep_days === 'number') state.keepDays = meta.keep_days;
         renderHealth(health);
       }
     } catch (e) {
-      if (e && e.status === 401) return;
-      if (state.authenticated) setHeaderStatus(false, 'unreachable');
+      if (e && (e.status === 401 || e.stale)) return;
+      if (state.authenticated) {
+        setHeaderStatus(false, 'unreachable');
+      } else if (!state.signingIn && sentToken === state.token && sentEpoch === state.authEpoch) {
+        setSigninMsg('The gateway did not answer. Retrying.');
+      }
     } finally {
       state.pollInFlight = false;
     }
@@ -1834,6 +2333,10 @@ details.block > summary.bt::-webkit-details-marker{display:none}
   }
 
   function init() {
+    if (typeof CSS === 'undefined' || !CSS.supports || !CSS.supports('-webkit-text-security', 'disc')) {
+      el('signin-token').type = 'password';
+    }
+
     const h = (location.hash || '').replace(/^#/, '');
     if (h === 'now' || h === 'traffic' || h === 'health') {
       state.tab = h;
@@ -1845,6 +2348,33 @@ details.block > summary.bt::-webkit-details-marker{display:none}
         switchTab(a.dataset.tab);
       });
     }
+
+    el('btn-signin').addEventListener('click', () => {
+      submitSignin();
+    });
+
+    el('signin-token').addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        submitSignin();
+      }
+    });
+
+    el('btn-signout').addEventListener('click', () => {
+      signOut();
+    });
+
+    window.addEventListener('storage', (ev) => {
+      if (ev.storageArea === localStorage && ev.key === SIGNOUT_MARKER_KEY && ev.newValue) {
+        clearOwnSessionToken();
+        el('signin-remember').checked = false;
+        lockOut({ keepStores: true });
+      }
+    });
+
+    el('btn-subs-refresh').addEventListener('click', () => {
+      refreshUsage();
+    });
 
     for (const fid of ['f-profile', 'f-model', 'f-status', 'f-time']) {
       el(fid).addEventListener('change', () => {
@@ -1867,6 +2397,7 @@ details.block > summary.bt::-webkit-details-marker{display:none}
         const tok = readInitialToken();
         if (tok) {
           state.token = tok;
+          state.authEpoch += 1;
           state.authenticated = false;
           pollOnce();
           startPoll();
@@ -1883,7 +2414,7 @@ details.block > summary.bt::-webkit-details-marker{display:none}
 
     state.token = readInitialToken();
     if (!state.token) {
-      lockOut();
+      lockOut({ keepStores: true });
       return;
     }
 

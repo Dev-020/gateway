@@ -8,7 +8,7 @@ that accepts an OpenAI base URL. Behind it are full AI **agents** (Claude Code, 
 its own harness and tools. Tools see one model name, `orion`, and the gateway decides which agent
 answers. A request can still name one, as in `orion/claude`.
 
-Version `0.16.4`. Built and used on Windows; the commands below are for Git Bash. Other platforms
+Version `0.18.0`. Built and used on Windows; the commands below are for Git Bash. Other platforms
 have not been tried.
 
 ## What it serves
@@ -83,7 +83,9 @@ files in its folders, and `unrestricted` lets it run anything as your user.
 
 ## Dashboard
 
-An optional read-only web page shows requests in flight, past traffic and the gateway's health. It
+An optional web page on your own machine shows requests in flight, past traffic and the gateway's health.
+Viewing changes nothing; its one action, **Refresh**, asks your subscriptions for their quota figures. A locked tab (after a restart of
+the browser, say) signs in on the page itself, so the dashboard can stay pinned. It
 is off by default. Turn it on in `gateway.toml`:
 
 ```toml

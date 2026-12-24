@@ -1,6 +1,6 @@
 # Using the gateway
 
-Setup, then every feature and setting, for `v0.16.4`. Every command is Git Bash. What the gateway
+Setup, then every feature and setting, for `v0.18.0`. Every command is Git Bash. What the gateway
 is: [`README.md`](../README.md). How it works inside: [`ARCHITECTURE.md`](../ARCHITECTURE.md).
 
 Contents: [Build](#1-build) · [First run](#2-first-run) · [Agents](#3-agents) ·
@@ -384,7 +384,7 @@ one.
 
 ## 9. Dashboard and traffic capture
 
-A read-only web page on loopback, off by default.
+A local monitoring web page on loopback, off by default.
 
 ```toml
 [dashboard]
@@ -405,9 +405,36 @@ $G dashboard --show   # prints the signed-in URL instead; it holds the dashboard
 - **Views:** **Now** (requests in flight, agent sessions, queues, cooldowns), **Traffic** (needs
   `capture = true`: each request and reply, each try at an agent or provider, with filters) and
   **Health** (version, agents, subscription quota, upstreams, recent failures, disk and memory). It
-  refreshes every 2 seconds and changes nothing.
+  refreshes every 2 seconds. Polling reads local state only and changes nothing.
+- **Quota Refresh:** the **Refresh** button on **Health** (**Subscriptions and quota windows**,
+  hidden when no subscription is configured) calls `POST /dashboard/api/usage/refresh`. It asks
+  each logged-in subscription provider for live quota figures and saves them; asking a provider may
+  renew an expired sign-in token. Only one run is allowed at a time, and starts are spaced at least
+  60 seconds apart (`409` while a run is active, `429` with `Retry-After` during the wait). Each
+  subscription reports `updated`, `cached`, `skipped` (not logged in), or `failed`; `cached` and
+  `failed` show a warning line and keep any earlier bars. Extra weekly rows of a Claude
+  subscription can disappear after the next Claude reply.
+- **Access rules:** every dashboard route requires a loopback `Host` and sends no CORS headers;
+  responses are `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. The read APIs allow
+  `GET` with the dashboard token; `POST /dashboard/api/usage/refresh` allows `POST` with the
+  dashboard token and, when an `Origin` header is present, requires a single value matching
+  `http://<Host>`.
 - **Sign-in:** the dashboard has its own token (`<data-dir>/dashboard/token`), separate from
-  profile tokens.
+  profile tokens. You can open it directly with `$G dashboard`, or pin `/dashboard` and paste the
+  output of `$G dashboard --show | clip` (or the 64-character token itself) into the locked page.
+  The field is masked and cleared as soon as it is read; the token is sent only in the
+  `Authorization` header. The clipboard keeps the token until you copy something else
+  (`printf cleared | clip` replaces it; with clipboard history on, `Win+V`, delete the entry there too).
+- **Remember on this browser:** off by default. When left off, the token stays in `sessionStorage`
+  for that tab only (and any previously remembered token is cleared). When ticked, the token is
+  stored in `localStorage` so new tabs and restarts of that browser profile stay signed in. Anyone
+  using that browser profile can then open the dashboard, including stored requests and replies
+  when capture is on. If a remembered token is refused (`401`), it is removed; while the gateway is
+  unreachable, the tab stays signed in and retries.
+- **Sign out:** the **Sign out** button at the right end of the header clears the token from both
+  browser stores, unticks **Remember on this browser**, and locks every dashboard tab in that browser (including tabs that were asleep or
+  navigated away, once they check again). It does not change `<data-dir>/dashboard/token`: anyone
+  who still has the token can sign in again.
 - **What capture stores:** authenticated chat requests and their replies or errors, and with
   `capture_upstream` each upstream try. Images, audio and files become placeholders, system prompts
   of upstream tries become a size and hash, header values are never stored, and profile tokens,

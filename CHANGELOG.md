@@ -4,6 +4,34 @@
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-25
+You can sign in on the dashboard's locked page, so it can stay pinned in your browser.
+
+### Added
+- **Sign in on the locked page:** paste the address from `gateway dashboard --show`, or only its token, and press
+  **Sign in**. The field is masked and cleared as soon as it is read, and what you typed is never shown back.
+- **Remember on this browser**, off by default: new tabs and a reopened browser stay signed in. Anyone using that browser
+  profile can then open the dashboard.
+- **Sign out**, at the right end of the header: clears the token from the browser and locks every dashboard tab in it. The
+  gateway's token itself does not change.
+
+## [0.17.0] - 2026-12-24
+A **Refresh** button on the dashboard asks your subscriptions for their quota figures now.
+
+### Added
+- **Dashboard Refresh:** the **Refresh** button on **Health**, **Subscriptions and quota windows**, asks each signed-in
+  subscription for its quota figures, instead of waiting for the next reply. It may renew an expired sign-in first. One run at
+  a time, at least 60 seconds apart. A subscription that could not be updated shows a warning line and keeps its earlier bars.
+  The route is `POST /dashboard/api/usage/refresh`, with the dashboard's token.
+
+### Changed
+- The dashboard's header no longer says "read only": the button is its first action. Viewing still changes nothing.
+- Live Claude subscription figures are now saved, so the dashboard shows what **Refresh** or `gateway usage` last fetched.
+  Some of Claude's extra weekly rows can disappear after the next Claude reply.
+
+### Fixed
+- An empty quota answer from Antigravity no longer erases the figures saved before it.
+
 ## [0.16.4] - 2026-12-23
 Small fixes: the dashboard's memory figures, switching to a Gemini model in the middle of a tool turn, config commands that
 change nothing, and `localhost` binds.

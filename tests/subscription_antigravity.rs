@@ -1288,3 +1288,68 @@ async fn missing_or_empty_reason_code_stores_ineligible_without_verification_wor
         assert!(!status.contains("verification required"), "{status}");
     }
 }
+
+#[tokio::test]
+async fn usage_empty_response_does_not_overwrite_saved_cache() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let now = Arc::new(AtomicU64::new(10_000));
+    let now_c = Arc::clone(&now);
+    let store = TokenStore::new(dir.path(), "antigravity")
+        .with_folder_access(Arc::new(NoopAccess))
+        .with_clock(Arc::new(move || now_c.load(Ordering::SeqCst)));
+
+    let mode = Arc::new(AtomicUsize::new(0));
+    let mode_c = Arc::clone(&mode);
+    let (ep, _stop) = start_mock_antigravity(
+        |_rec| async move { (StatusCode::BAD_REQUEST, json!({})) },
+        move |rec| {
+            let mode_c = Arc::clone(&mode_c);
+            async move {
+                assert_eq!(rec.path, "/v1internal:retrieveUserQuotaSummary");
+                match mode_c.load(Ordering::SeqCst) {
+                    0 => json_resp(StatusCode::OK, sample_quota_summary()),
+                    _ => json_resp(StatusCode::OK, json!({ "groups": [] })),
+                }
+            }
+        },
+    )
+    .await;
+
+    let sub = AntigravitySubscription::with_store_and_endpoints(store.clone(), ep);
+    store
+        .save_login(OAuthTokenState {
+            access: Secret::new("ya29.CANARY-EMPTY"),
+            refresh: Secret::new("1//CANARY-EMPTY-REF"),
+            expires_at_unix: 20_000,
+            account_label: None,
+            project_id: Some(canary_project_id().to_string()),
+            eligibility: Some("ok".to_string()),
+        })
+        .await
+        .expect("save login");
+
+    let rep = sub.usage().await;
+    assert_eq!(rep.source, Some(UsageSource::Live));
+    assert_eq!(rep.windows.len(), 4);
+    let saved = store
+        .read_usage_cache()
+        .await
+        .expect("read cache")
+        .expect("saved cache");
+    assert_eq!(saved.captured_at_unix, 10_000);
+    assert_eq!(saved.windows.len(), 4);
+
+    // An empty live reply must NOT overwrite or blank the saved cache.
+    now.store(10_500, Ordering::SeqCst);
+    mode.store(1, Ordering::SeqCst);
+    let rep_empty = sub.usage().await;
+    assert_eq!(rep_empty.source, Some(UsageSource::Live));
+    assert!(rep_empty.windows.is_empty());
+
+    let after_empty = store
+        .read_usage_cache()
+        .await
+        .expect("read cache after empty")
+        .expect("previous cache must remain");
+    assert_eq!(after_empty, saved);
+}

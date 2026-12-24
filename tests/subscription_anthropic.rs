@@ -461,6 +461,7 @@ async fn usage_200_429_with_and_without_cache_and_invalid_grant() {
     assert_eq!(rep.windows[1].remaining_percent, 11.0);
 
     // Usage 429 with no cached file -> says no cached usage data.
+    store.delete_usage_cache().await.expect("clear usage cache");
     mode.store(1, Ordering::SeqCst);
     let rep = sub.usage().await;
     assert_eq!(rep.source, None);
@@ -636,4 +637,95 @@ async fn usage_http_timeout_bounds_headers_and_body_together() {
     let rep = sub.usage().await;
     assert!(rep.windows.is_empty());
     assert!(rep.note.as_deref().unwrap_or("").contains("timed out"), "{rep:?}");
+}
+
+#[tokio::test]
+async fn usage_saves_live_windows_and_never_overwrites_cache_with_empty_list() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let now = Arc::new(AtomicU64::new(10_000));
+    let now_c = Arc::clone(&now);
+    let store = TokenStore::new(dir.path(), "anthropic")
+        .with_folder_access(Arc::new(NoopAccess))
+        .with_clock(Arc::new(move || now_c.load(Ordering::SeqCst)));
+
+    let mode = Arc::new(AtomicUsize::new(0));
+    let mode_c = Arc::clone(&mode);
+    let (ep, _stop) = start_mock_anthropic(
+        |_rec| async move { (StatusCode::BAD_REQUEST, serde_json::json!({})) },
+        move |_headers| {
+            let mode_c = Arc::clone(&mode_c);
+            async move {
+                match mode_c.load(Ordering::SeqCst) {
+                    0 => (
+                        StatusCode::OK,
+                        serde_json::json!({
+                            "five_hour": { "utilization": 15.0, "resets_at": "2026-12-12T06:00:00Z" },
+                            "seven_day": { "utilization": 89.0, "resets_at": "2026-12-18T11:00:00Z" },
+                            "seven_day_sonnet": { "utilization": 42.0, "resets_at": "2026-12-19T00:00:00Z" }
+                        }),
+                    ),
+                    _ => (StatusCode::OK, serde_json::json!({})),
+                }
+            }
+        },
+    )
+    .await;
+
+    let sub = AnthropicSubscription::with_store_and_endpoints(store.clone(), ep);
+    store
+        .save_login(OAuthTokenState {
+            access: Secret::new("sk-ant-oat01-SAVE"),
+            refresh: Secret::new("sk-ant-ort01-SAVE"),
+            expires_at_unix: 20_000,
+            account_label: None,
+            project_id: None,
+            eligibility: None,
+        })
+        .await
+        .expect("save login");
+
+    let rep = sub.usage().await;
+    assert_eq!(rep.source, Some(UsageSource::Live));
+    assert_eq!(rep.windows.len(), 3);
+
+    let saved = store
+        .read_usage_cache()
+        .await
+        .expect("read cache")
+        .expect("usage cache must be saved on live Anthropic usage()");
+    assert_eq!(saved.captured_at_unix, 10_000);
+    assert_eq!(saved.windows.len(), 3);
+    assert_eq!(
+        saved.windows.iter().map(|w| w.label.as_str()).collect::<Vec<_>>(),
+        vec!["5h", "7d", "7d_sonnet"]
+    );
+    let five = saved.five_hour.as_ref().expect("five_hour saved");
+    assert_eq!(five.used_percent, 15.0);
+    assert_eq!(
+        five.reset_at_unix
+            .map(gateway::subscriptions::format_unix_rfc3339),
+        Some("2026-12-12T06:00:00Z".to_string())
+    );
+    let seven = saved.seven_day.as_ref().expect("seven_day saved");
+    assert_eq!(seven.used_percent, 89.0);
+    assert_eq!(
+        seven
+            .reset_at_unix
+            .map(gateway::subscriptions::format_unix_rfc3339),
+        Some("2026-12-18T11:00:00Z".to_string())
+    );
+
+    // An empty live reply must NOT overwrite or blank the saved cache.
+    now.store(10_500, Ordering::SeqCst);
+    mode.store(1, Ordering::SeqCst);
+    let rep_empty = sub.usage().await;
+    assert_eq!(rep_empty.source, Some(UsageSource::Live));
+    assert!(rep_empty.windows.is_empty());
+
+    let after_empty = store
+        .read_usage_cache()
+        .await
+        .expect("read cache after empty")
+        .expect("previous cache must remain");
+    assert_eq!(after_empty, saved);
 }
