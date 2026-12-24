@@ -278,22 +278,23 @@ pub fn send_ctrl_break(pid: u32) -> Result<(), u32> {
 #[cfg(windows)]
 fn private_bytes_of(process: windows_sys::Win32::Foundation::HANDLE) -> Option<u64> {
     use std::mem::size_of;
-    use windows_sys::Win32::System::Threading::{
-        APP_MEMORY_INFORMATION, GetProcessInformation, ProcessAppMemoryInfo,
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
     };
 
     // SAFETY: zero is a valid value for this plain struct of integers.
-    let mut info: APP_MEMORY_INFORMATION = unsafe { std::mem::zeroed() };
-    // SAFETY: `process` is a valid process handle and `info` is writable with exactly the size given.
+    let mut counters: PROCESS_MEMORY_COUNTERS_EX = unsafe { std::mem::zeroed() };
+    counters.cb = size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+    // SAFETY: `process` is a valid process handle and `counters` is writable with exactly the
+    // size given; Windows accepts `PROCESS_MEMORY_COUNTERS_EX` cast to `PROCESS_MEMORY_COUNTERS`.
     let ok = unsafe {
-        GetProcessInformation(
+        K32GetProcessMemoryInfo(
             process,
-            ProcessAppMemoryInfo,
-            &mut info as *mut _ as *mut _,
-            size_of::<APP_MEMORY_INFORMATION>() as u32,
+            (&mut counters as *mut PROCESS_MEMORY_COUNTERS_EX).cast::<PROCESS_MEMORY_COUNTERS>(),
+            counters.cb,
         )
     };
-    (ok != 0).then_some(info.PrivateCommitUsage)
+    (ok != 0).then_some(counters.PrivateUsage as u64)
 }
 
 /// The gateway process's own private bytes (`None` where it cannot be read).

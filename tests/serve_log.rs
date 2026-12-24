@@ -343,6 +343,65 @@ fn serve_cli_log_file_false_creates_no_logs_folder() {
 }
 
 #[test]
+fn serve_cli_starts_with_localhost_and_bracketed_ipv6() {
+    for (bind, expected_prefix) in [
+        ("localhost", "Listening on http://127.0.0.1:"),
+        ("[::1]", "Listening on http://[::1]:"),
+    ] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cfg_path = dir.path().join("gateway.toml");
+        let data_dir = dir.path().join("data");
+        let toml_str = format!(
+            r#"
+[server]
+bind = "{bind}"
+port = 0
+
+[gateway]
+log_file = false
+
+[profiles.test]
+token = "0123456789abcdef0123456789abcdef"
+allowed_agents = ["fake"]
+default_agent = "fake"
+"#
+        );
+        fs::write(&cfg_path, toml_str).expect("write config");
+
+        let mut child = Command::new(env!("CARGO_BIN_EXE_gateway"))
+            .args([
+                "serve",
+                "--config",
+                cfg_path.to_str().unwrap(),
+                "--data-dir",
+                data_dir.to_str().unwrap(),
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn gateway serve");
+
+        let stdout = child.stdout.take().expect("stdout");
+        let mut reader = BufReader::new(stdout);
+        let mut line = String::new();
+        loop {
+            line.clear();
+            let n = reader.read_line(&mut line).expect("read stdout");
+            if n == 0 || line.starts_with("Listening on http://") {
+                break;
+            }
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+
+        assert!(
+            line.starts_with(expected_prefix),
+            "bind = {bind:?}: expected stdout line starting with {expected_prefix:?}, got {line:?}"
+        );
+    }
+}
+
+#[test]
 fn serve_cli_logs_startup_version_and_bind_error() {
     let dir = tempfile::tempdir().expect("tempdir");
     let cfg_path = dir.path().join("gateway.toml");

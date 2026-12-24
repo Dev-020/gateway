@@ -1,6 +1,6 @@
 # Using the gateway
 
-Setup, then every feature and setting, for `v0.16.3`. Every command is Git Bash. What the gateway
+Setup, then every feature and setting, for `v0.16.4`. Every command is Git Bash. What the gateway
 is: [`README.md`](../README.md). How it works inside: [`ARCHITECTURE.md`](../ARCHITECTURE.md).
 
 Contents: [Build](#1-build) · [First run](#2-first-run) · [Agents](#3-agents) ·
@@ -183,7 +183,8 @@ agent gets the history rebuilt from the request.
 
 These edit `gateway.toml` for you. Each keeps your comments and layout, checks the result with the
 real loader before replacing the file, keeps the previous file as `gateway.toml.bak`, and never
-prints a token or key. A refused command leaves the file unchanged.
+prints a token or key. A refused command leaves the file unchanged, and one that changes nothing
+prints `Nothing changed.` and writes neither file.
 
 ```bash
 $G agent list
@@ -478,7 +479,7 @@ in `[subscriptions.*]`), so check spelling.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `bind` | `127.0.0.1` | loopback only; use an IP address (`serve` does not accept `localhost`) |
+| `bind` | `127.0.0.1` | loopback only: a loopback IP address or `localhost` |
 | `port` | `8791` | |
 | `body_limit_mb` | `32` | largest request body |
 | `max_resident_agents` | `5` | agent sessions kept running (1 to 32) |
@@ -586,7 +587,6 @@ Every command has `--help`.
 | `agent 'claude': unhealthy (Claude is not logged in ...)` | Log in inside its profile folder ([Claude Code](#claude-code)). |
 | Another `agent ...: unhealthy (...)` | The message names the missing command, file or folder. |
 | `serve`: another gateway instance (PID N) is running | Stop it, or use `--data-dir`. A lock left by a crash is taken over. |
-| `serve`: invalid bind IP `localhost` | Set `[server] bind = "127.0.0.1"`. |
 | Config fails to load, naming a profile and an agent | Each agent in `allowed_agents` needs an `[agents.<name>]` entry (`fake` and `pi` load without one, but `pi` then cannot run). |
 | A change has no effect | Restart `serve`. Check the key's spelling. |
 | 404 for a model you configured | The profile must allow it (`models` or `subscriptions`). |

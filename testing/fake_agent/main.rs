@@ -42,6 +42,20 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         return Ok(());
     }
 
+    // 3b. Commit-memory mode: commits the requested MiB, prints "ready", sleeps until killed
+    if let Some(idx) = args.iter().position(|a| a == "--commit-mb") {
+        let mb: usize = args.get(idx + 1).and_then(|s| s.parse().ok()).unwrap_or(128);
+        let bytes = mb.saturating_mul(1024 * 1024);
+        let buf = vec![1u8; bytes];
+        let mut stdout = std::io::stdout();
+        writeln!(stdout, "ready")?;
+        stdout.flush()?;
+        loop {
+            std::hint::black_box(&buf);
+            thread::sleep(Duration::from_secs(3600));
+        }
+    }
+
     // 4. Emit raw mode: prints given argument verbatim followed by newline and flushes
     if let Some(idx) = args.iter().position(|a| a == "--emit-raw") {
         if let Some(raw) = args.get(idx + 1) {

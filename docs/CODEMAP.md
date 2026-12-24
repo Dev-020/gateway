@@ -122,8 +122,7 @@ flowchart TD
 |---|---|---|---|
 | X24 `tokio` | 1.54 | all but config-edit | `src/main.rs:494` |
 | X25 `axum` | 0.8.9 | all but agents, config-edit | `src/lib.rs:222` |
-| X26 `tower` | 0.5.3 | **none in `src/`** | `Cargo.toml:11` |
-| X27 `tower-http` | 0.7.1 | **none in `src/`** | `Cargo.toml:12` |
+| X26 `tower` | 0.5.3 | tests only (a dev-dependency) | `Cargo.toml:49` |
 | X28 `serde` | 1.0.229 | all but entry, config-edit | `src/api/chat.rs:397` |
 | X29 `serde_json` | 1.0.154 | all but config-edit, foundation | `src/main.rs:1041` |
 | X30 `toml` | 1.2 | entry, foundation, config-edit | `src/main.rs:912` |

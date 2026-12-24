@@ -1092,3 +1092,195 @@ fn review_b_fixes_b1_s2_s3_and_n1_translator_invariants() {
     );
     assert_eq!(agg_omit["choices"][0]["message"]["content"], "final");
 }
+
+#[test]
+fn gemini_foreign_single_tool_call_gets_signature_placeholder() {
+    let req = json!({
+        "messages": [
+            {"role": "user", "content": "Weather in Berlin?"},
+            {
+                "role": "assistant",
+                "content": "Checking.",
+                "tool_calls": [{
+                    "id": "toolu_01ForeignSingle",
+                    "type": "function",
+                    "function": {"name": "get_weather", "arguments": "{\"city\":\"Berlin\"}"}
+                }]
+            },
+            {"role": "tool", "tool_call_id": "toolu_01ForeignSingle", "content": "{\"temp\":\"14C\"}"}
+        ]
+    });
+
+    let t = translate_request(&req, &gemini_model()).unwrap();
+    let contents = t.body["contents"].as_array().unwrap();
+    assert_eq!(contents.len(), 3);
+    assert_eq!(
+        contents[1]["parts"],
+        json!([
+            {"text": "Checking."},
+            {
+                "functionCall": {"name": "get_weather", "args": {"city": "Berlin"}, "id": "toolu_01ForeignSingle"},
+                "thoughtSignature": "skip_thought_signature_validator"
+            }
+        ])
+    );
+    assert_eq!(
+        contents[2]["parts"],
+        json!([
+            {
+                "functionResponse": {
+                    "name": "get_weather",
+                    "id": "toolu_01ForeignSingle",
+                    "response": {"temp": "14C"}
+                }
+            }
+        ])
+    );
+}
+
+#[test]
+fn gemini_foreign_parallel_tool_calls_place_placeholder_on_first_only() {
+    let req = json!({
+        "messages": [
+            {"role": "user", "content": "Weather in Tokyo and Paris?"},
+            {
+                "role": "assistant",
+                "content": "Checking both.",
+                "tool_calls": [
+                    {
+                        "id": "toolu_01ForeignFirst",
+                        "type": "function",
+                        "function": {"name": "get_weather", "arguments": "{\"city\":\"Tokyo\"}"}
+                    },
+                    {
+                        "id": "toolu_02ForeignSecond",
+                        "type": "function",
+                        "function": {"name": "get_weather", "arguments": "{\"city\":\"Paris\"}"}
+                    }
+                ]
+            },
+            {"role": "tool", "tool_call_id": "toolu_01ForeignFirst", "content": "{\"temp\":\"22C\"}"},
+            {"role": "tool", "tool_call_id": "toolu_02ForeignSecond", "content": "{\"temp\":\"18C\"}"}
+        ]
+    });
+
+    let t = translate_request(&req, &gemini_model()).unwrap();
+    let parts = t.body["contents"][1]["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 3);
+    assert_eq!(parts[0], json!({"text": "Checking both."}));
+    assert_eq!(parts[1]["thoughtSignature"], "skip_thought_signature_validator");
+    assert_eq!(parts[1]["functionCall"]["id"], "toolu_01ForeignFirst");
+    assert!(parts[2].get("thoughtSignature").is_none());
+    assert_eq!(parts[2]["functionCall"]["id"], "toolu_02ForeignSecond");
+}
+
+#[test]
+fn gemini_foreign_sequential_steps_each_get_placeholder() {
+    let req = json!({
+        "messages": [
+            {"role": "user", "content": "Weather in Tokyo then Paris?"},
+            {
+                "role": "assistant",
+                "tool_calls": [{
+                    "id": "toolu_01StepOne",
+                    "type": "function",
+                    "function": {"name": "get_weather", "arguments": "{\"city\":\"Tokyo\"}"}
+                }]
+            },
+            {"role": "tool", "tool_call_id": "toolu_01StepOne", "content": "{\"temp\":\"22C\"}"},
+            {
+                "role": "assistant",
+                "tool_calls": [{
+                    "id": "toolu_02StepTwo",
+                    "type": "function",
+                    "function": {"name": "get_weather", "arguments": "{\"city\":\"Paris\"}"}
+                }]
+            },
+            {"role": "tool", "tool_call_id": "toolu_02StepTwo", "content": "{\"temp\":\"18C\"}"}
+        ]
+    });
+
+    let t = translate_request(&req, &gemini_model()).unwrap();
+    let contents = t.body["contents"].as_array().unwrap();
+    assert_eq!(contents.len(), 5);
+    assert_eq!(
+        contents[1]["parts"],
+        json!([{
+            "functionCall": {"name": "get_weather", "args": {"city": "Tokyo"}, "id": "toolu_01StepOne"},
+            "thoughtSignature": "skip_thought_signature_validator"
+        }])
+    );
+    assert_eq!(
+        contents[3]["parts"],
+        json!([{
+            "functionCall": {"name": "get_weather", "args": {"city": "Paris"}, "id": "toolu_02StepTwo"},
+            "thoughtSignature": "skip_thought_signature_validator"
+        }])
+    );
+}
+
+#[test]
+fn gemini_signed_parallel_tool_calls_keep_real_signature_only() {
+    let sig = "EqoBCqcBAVjVB3v6cW67rMSkyqxG5gUFsyeAGTwiTGe+cK7EVqVNffxT5g8CgVDgH8ilaMerNzEQb2ubfPY0cKJxu828eD9NkmVhBRg75d6AohqyfVAURTLgN8SU//zB4lTh0wrVNiobUf10Mud/UcOhk40TJ+rQ3JOPLb2S4CZ4wNDXfrSGKDJZxh1pu4KQcNhBgDqdLaqfwthiSlUQ/AnXISvCi6fdDOh4EPQ=";
+    let encoded_first = encode_tool_call_id("call_signed_first", Some(sig));
+
+    let req = json!({
+        "messages": [
+            {"role": "user", "content": "Weather in Tokyo and Paris?"},
+            {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "id": encoded_first,
+                        "type": "function",
+                        "function": {"name": "get_weather", "arguments": "{\"city\":\"Tokyo\"}"}
+                    },
+                    {
+                        "id": "call_bare_second",
+                        "type": "function",
+                        "function": {"name": "get_weather", "arguments": "{\"city\":\"Paris\"}"}
+                    }
+                ]
+            },
+            {"role": "tool", "tool_call_id": encoded_first, "content": "{\"temp\":\"22C\"}"},
+            {"role": "tool", "tool_call_id": "call_bare_second", "content": "{\"temp\":\"18C\"}"}
+        ]
+    });
+
+    let t = translate_request(&req, &gemini_model()).unwrap();
+    let parts = t.body["contents"][1]["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[0]["thoughtSignature"], sig);
+    assert_eq!(parts[0]["functionCall"]["id"], "call_signed_first");
+    assert!(parts[1].get("thoughtSignature").is_none());
+    assert_eq!(parts[1]["functionCall"]["id"], "call_bare_second");
+}
+
+#[test]
+fn claude_foreign_tool_call_omits_signature_placeholder() {
+    let req = json!({
+        "messages": [
+            {"role": "user", "content": "Weather in Berlin?"},
+            {
+                "role": "assistant",
+                "tool_calls": [{
+                    "id": "toolu_01ForeignClaude",
+                    "type": "function",
+                    "function": {"name": "get_weather", "arguments": "{\"city\":\"Berlin\"}"}
+                }]
+            },
+            {"role": "tool", "tool_call_id": "toolu_01ForeignClaude", "content": "{\"temp\":\"14C\"}"}
+        ]
+    });
+
+    let t = translate_request(&req, &claude_model()).unwrap();
+    let parts = t.body["contents"][1]["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 1);
+    assert!(parts[0].get("thoughtSignature").is_none());
+    assert_eq!(
+        parts[0],
+        json!({
+            "functionCall": {"name": "get_weather", "args": {"city": "Berlin"}, "id": "toolu_01ForeignClaude"}
+        })
+    );
+}

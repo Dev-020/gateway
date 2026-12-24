@@ -92,7 +92,7 @@ enum Commands {
         #[arg(long = "data-dir")]
         data_dir: Option<PathBuf>,
     },
-    /// Manage captured client-side traffic files (`clear`)
+    /// Manage captured traffic files (`clear`)
     Traffic {
         #[command(subcommand)]
         action: TrafficAction,
@@ -392,7 +392,7 @@ enum SubAction {
     Login {
         /// Name of the `[subscriptions.<name>]` entry
         name: String,
-        /// Print the authorization URL and paste `code#state` instead of opening a browser
+        /// Print the authorization URL instead of opening a browser (Anthropic: paste the `code#state` shown; Antigravity: paste the redirected URL)
         #[arg(long)]
         headless: bool,
     },
@@ -466,7 +466,10 @@ fn pipe_to_clipboard(text: &str) -> Result<(), std::io::Error> {
     #[cfg(not(windows))]
     {
         let _ = text;
-        Ok(())
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "copying to the clipboard is only supported on Windows; use `--show` instead",
+        ))
     }
 }
 
@@ -542,11 +545,8 @@ async fn run(cli: Cli) -> Result<(), String> {
             cfg.check_workspace_overlap(&protected_dirs(&cfg_path, &data_dir), Some(&cwd))
                 .map_err(|e| format!("invalid config: {e}"))?;
 
-            let bind_ip: std::net::IpAddr = cfg
-                .server
-                .bind
-                .parse()
-                .map_err(|e| format!("invalid bind IP '{}': {e}", cfg.server.bind))?;
+            let bind_ip = config::bind_ip(&cfg.server.bind)
+                .ok_or_else(|| format!("invalid bind address '{}'", cfg.server.bind))?;
             let socket_addr = std::net::SocketAddr::new(bind_ip, cfg.server.port);
 
             // 1. Acquire data folder lock (Decision 10) before binding port
@@ -895,13 +895,16 @@ async fn run_sub(
     match action {
         SubAction::Add { name, kind, model } => {
             let opts = gateway::config_edit::subscriptions::AddSubscriptionOptions { kind, models: model };
-            gateway::config_edit::apply(
+            if gateway::config_edit::apply(
                 &cfg_path,
                 |text| gateway::config_edit::subscriptions::add_subscription(text, &name, &opts),
                 &|_| Ok(()),
-            )?;
-            println!("Added subscription '{name}'. Log in with: gateway sub login {name}");
-            println!("{RESTART_NOTE}");
+            )? {
+                println!("Added subscription '{name}'. Log in with: gateway sub login {name}");
+                println!("{RESTART_NOTE}");
+            } else {
+                println!("Nothing changed.");
+            }
             return Ok(());
         }
         SubAction::Remove { name } => {
@@ -919,13 +922,16 @@ async fn run_sub(
             };
             let store = gateway::subscriptions::oauth::TokenStore::new(&resolved_data_dir, &name);
             let has_login = store.token_path().exists();
-            gateway::config_edit::apply(
+            if gateway::config_edit::apply(
                 &cfg_path,
                 |text| gateway::config_edit::subscriptions::remove_subscription(text, &name, has_login),
                 &|_| Ok(()),
-            )?;
-            println!("Removed subscription '{name}'.");
-            println!("{RESTART_NOTE}");
+            )? {
+                println!("Removed subscription '{name}'.");
+                println!("{RESTART_NOTE}");
+            } else {
+                println!("Nothing changed.");
+            }
             return Ok(());
         }
         _ => {}
@@ -1151,9 +1157,12 @@ fn run_profile(action: ProfileAction) -> Result<(), String> {
             };
             // `add` also refuses what `serve` would refuse for a workspace folder.
             let overlap = workspace_overlap_check(&path);
-            profiles::apply(&path, |text| profiles::add_profile(text, &name, &opts), &overlap)?;
-            println!("Added profile '{name}'. Get its token with: gateway token {name}");
-            println!("{RESTART_NOTE}");
+            if profiles::apply(&path, |text| profiles::add_profile(text, &name, &opts), &overlap)? {
+                println!("Added profile '{name}'. Get its token with: gateway token {name}");
+                println!("{RESTART_NOTE}");
+            } else {
+                println!("Nothing changed.");
+            }
             Ok(())
         }
         ProfileAction::List { config } => {
@@ -1209,32 +1218,42 @@ fn run_profile(action: ProfileAction) -> Result<(), String> {
                 deadline,
             };
             let overlap = workspace_overlap_check(&path);
-            let widenings = profiles::apply_with_output(
+            match profiles::apply_with_output(
                 &path,
                 |text| profiles::set_profile(text, &name, &opts),
                 &overlap,
-            )?;
-            println!("Updated profile '{name}'.");
-            for line in widenings {
-                println!("{line}");
+            )? {
+                Some(widenings) => {
+                    println!("Updated profile '{name}'.");
+                    for line in widenings {
+                        println!("{line}");
+                    }
+                    println!("{RESTART_NOTE}");
+                }
+                None => println!("Nothing changed."),
             }
-            println!("{RESTART_NOTE}");
             Ok(())
         }
         ProfileAction::Remove { name, config } => {
             let path = resolve_config_path(config.as_deref())?;
-            profiles::apply(&path, |text| profiles::remove_profile(text, &name), &|_| Ok(()))?;
-            println!("Removed profile '{name}'.");
-            println!("{RESTART_NOTE}");
+            if profiles::apply(&path, |text| profiles::remove_profile(text, &name), &|_| Ok(()))? {
+                println!("Removed profile '{name}'.");
+                println!("{RESTART_NOTE}");
+            } else {
+                println!("Nothing changed.");
+            }
             Ok(())
         }
         ProfileAction::Rotate { name, config } => {
             let path = resolve_config_path(config.as_deref())?;
-            profiles::apply(&path, |text| profiles::rotate_profile(text, &name), &|_| Ok(()))?;
-            println!(
-                "Rotated the token for '{name}'. Clients using the old token will get 401 once serve restarts."
-            );
-            println!("{RESTART_NOTE}");
+            if profiles::apply(&path, |text| profiles::rotate_profile(text, &name), &|_| Ok(()))? {
+                println!(
+                    "Rotated the token for '{name}'. Clients using the old token will get 401 once serve restarts."
+                );
+                println!("{RESTART_NOTE}");
+            } else {
+                println!("Nothing changed.");
+            }
             Ok(())
         }
     }
@@ -1272,22 +1291,30 @@ fn run_agent(action: AgentAction) -> Result<(), String> {
                 profile_dir,
                 load_profile_extensions,
             };
-            let widenings =
-                config_edit::apply_with_output(&path, |text| agents::set_agent(text, &name, &opts), &|_| {
-                    Ok(())
-                })?;
-            println!("Updated agent '{name}'.");
-            for line in widenings {
-                println!("{line}");
+            match config_edit::apply_with_output(
+                &path,
+                |text| agents::set_agent(text, &name, &opts),
+                &|_| Ok(()),
+            )? {
+                Some(widenings) => {
+                    println!("Updated agent '{name}'.");
+                    for line in widenings {
+                        println!("{line}");
+                    }
+                    println!("{RESTART_NOTE}");
+                }
+                None => println!("Nothing changed."),
             }
-            println!("{RESTART_NOTE}");
             Ok(())
         }
         AgentAction::Remove { name, config } => {
             let path = resolve_config_path(config.as_deref())?;
-            config_edit::apply(&path, |text| agents::remove_agent(text, &name), &|_| Ok(()))?;
-            println!("Removed agent '{name}'.");
-            println!("{RESTART_NOTE}");
+            if config_edit::apply(&path, |text| agents::remove_agent(text, &name), &|_| Ok(()))? {
+                println!("Removed agent '{name}'.");
+                println!("{RESTART_NOTE}");
+            } else {
+                println!("Nothing changed.");
+            }
             Ok(())
         }
     }
@@ -1321,18 +1348,24 @@ fn run_upstream(action: UpstreamAction) -> Result<(), String> {
                 keys: key,
                 models: model,
             };
-            config_edit::apply(&path, |text| upstreams::add_upstream(text, &name, &opts), &|_| {
+            if config_edit::apply(&path, |text| upstreams::add_upstream(text, &name, &opts), &|_| {
                 Ok(())
-            })?;
-            println!("Added upstream '{name}'.");
-            println!("{RESTART_NOTE}");
+            })? {
+                println!("Added upstream '{name}'.");
+                println!("{RESTART_NOTE}");
+            } else {
+                println!("Nothing changed.");
+            }
             Ok(())
         }
         UpstreamAction::Remove { name, config } => {
             let path = resolve_config_path(config.as_deref())?;
-            config_edit::apply(&path, |text| upstreams::remove_upstream(text, &name), &|_| Ok(()))?;
-            println!("Removed upstream '{name}'.");
-            println!("{RESTART_NOTE}");
+            if config_edit::apply(&path, |text| upstreams::remove_upstream(text, &name), &|_| Ok(()))? {
+                println!("Removed upstream '{name}'.");
+                println!("{RESTART_NOTE}");
+            } else {
+                println!("Nothing changed.");
+            }
             Ok(())
         }
     }
@@ -1366,28 +1399,36 @@ fn run_chain(action: ChainAction) -> Result<(), String> {
                 cooldown_seconds: cooldown,
                 allow,
             };
-            let outcome =
-                config_edit::apply_with_output(&path, |text| chains::set_chain(text, &name, &opts), &|_| {
-                    Ok(())
-                })?;
-            println!("Set chain '{name}'.");
-            for line in outcome.widenings {
-                println!("{line}");
+            match config_edit::apply_with_output(
+                &path,
+                |text| chains::set_chain(text, &name, &opts),
+                &|_| Ok(()),
+            )? {
+                Some(outcome) => {
+                    println!("Set chain '{name}'.");
+                    for line in outcome.widenings {
+                        println!("{line}");
+                    }
+                    if !outcome.unreachable_profiles.is_empty() {
+                        println!(
+                            "note: profiles that cannot reach chain '{name}': {} (pass --allow <profile> or update via `gateway profile set`)",
+                            outcome.unreachable_profiles.join(", ")
+                        );
+                    }
+                    println!("{RESTART_NOTE}");
+                }
+                None => println!("Nothing changed."),
             }
-            if !outcome.unreachable_profiles.is_empty() {
-                println!(
-                    "note: profiles that cannot reach chain '{name}': {} (pass --allow <profile> or update via `gateway profile set`)",
-                    outcome.unreachable_profiles.join(", ")
-                );
-            }
-            println!("{RESTART_NOTE}");
             Ok(())
         }
         ChainAction::Remove { name, config } => {
             let path = resolve_config_path(config.as_deref())?;
-            config_edit::apply(&path, |text| chains::remove_chain(text, &name), &|_| Ok(()))?;
-            println!("Removed chain '{name}'.");
-            println!("{RESTART_NOTE}");
+            if config_edit::apply(&path, |text| chains::remove_chain(text, &name), &|_| Ok(()))? {
+                println!("Removed chain '{name}'.");
+                println!("{RESTART_NOTE}");
+            } else {
+                println!("Nothing changed.");
+            }
             Ok(())
         }
     }

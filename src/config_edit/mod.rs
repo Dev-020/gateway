@@ -430,8 +430,10 @@ fn write_temp_synced(path: &Path, content: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Check the edited text with the real loader (and `extra`), verify `path` still matches
-/// `original`, then replace `path` atomically and write `<path>.bak` holding `original`.
+/// Check the edited text with the real loader (and `extra`). If both `original` and `new_text`
+/// parse as `toml::Table` (ignoring a leading UTF-8 BOM) and are equal, return `Ok(false)` without
+/// touching disk. Otherwise verify `path` still matches `original`, replace `path` atomically, and
+/// write `<path>.bak` holding `original`, returning `Ok(true)`.
 ///
 /// On any refusal or write error, leaves `path` untouched, writes no `.bak`, and removes any temp
 /// files.
@@ -440,9 +442,17 @@ pub fn write_checked(
     original: &str,
     new_text: &str,
     extra: &dyn Fn(&Config) -> Result<(), String>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let cfg = Config::load_from_str(new_text).map_err(|e| format!("the change was refused: {e}"))?;
     extra(&cfg).map_err(|e| format!("the change was refused: {e}"))?;
+
+    if let (Ok(old_tbl), Ok(new_tbl)) = (
+        toml::from_str::<toml::Table>(original.trim_start_matches(BOM)),
+        toml::from_str::<toml::Table>(new_text.trim_start_matches(BOM)),
+    ) && old_tbl == new_tbl
+    {
+        return Ok(false);
+    }
 
     let parent = path
         .parent()
@@ -499,29 +509,34 @@ pub fn write_checked(
         return Err(format!("cannot write '{}': {e}", path.display()));
     }
 
-    Ok(())
+    Ok(true)
 }
 
-/// Read the file, run `edit` over its text, check, and atomically write the result and backup.
+/// Read the file, run `edit` over its text, check, and atomically write the result and backup if
+/// the parsed TOML changed. Returns `Ok(true)` if written, `Ok(false)` if nothing changed.
 pub fn apply(
     path: &Path,
     edit: impl FnOnce(&str) -> Result<String, String>,
     extra: &dyn Fn(&Config) -> Result<(), String>,
-) -> Result<(), String> {
-    apply_with_output(path, |text| edit(text).map(|edited| (edited, ())), extra)
+) -> Result<bool, String> {
+    apply_with_output(path, |text| edit(text).map(|edited| (edited, ())), extra).map(|opt| opt.is_some())
 }
 
-/// Like [`apply`], returning an auxiliary value produced by `edit` only if the write succeeds.
+/// Like [`apply`], returning `Ok(Some(out))` only if the write succeeds, or `Ok(None)` if the
+/// parsed TOML was unchanged and nothing was written.
 pub fn apply_with_output<T>(
     path: &Path,
     edit: impl FnOnce(&str) -> Result<(String, T), String>,
     extra: &dyn Fn(&Config) -> Result<(), String>,
-) -> Result<T, String> {
+) -> Result<Option<T>, String> {
     let original = read_config_text(path)?;
     let (edited, out) = edit(&original)?;
     let new_text = restore_style(&original, &edited);
-    write_checked(path, &original, &new_text, extra)?;
-    Ok(out)
+    if write_checked(path, &original, &new_text, extra)? {
+        Ok(Some(out))
+    } else {
+        Ok(None)
+    }
 }
 
 #[cfg(test)]
@@ -611,5 +626,26 @@ mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names.len(), 2, "no temp files should remain: {names:?}");
+    }
+
+    #[test]
+    fn equal_toml_values_skip_write_and_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("gateway.toml");
+        let original = "[profiles.one]\ntoken = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'\ntool_policy = 'read-only'\n";
+        std::fs::write(&path, original).unwrap();
+
+        let quote_changed = "[profiles.one]\ntoken = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\ntool_policy = \"read-only\"\r\n";
+        let wrote = apply(&path, |_| Ok(quote_changed.to_string()), &|_| Ok(())).unwrap();
+        assert!(!wrote, "quote and newline differences must not write");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+        assert!(!backup_path(&path).exists());
+
+        // Validation / extra check still runs before the equality check.
+        let err = apply(&path, |_| Ok(quote_changed.to_string()), &|_| {
+            Err("blocked by extra check".to_string())
+        })
+        .unwrap_err();
+        assert!(err.contains("blocked by extra check"), "{err}");
     }
 }

@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.16.4] - 2026-12-23
+Small fixes: the dashboard's memory figures, switching to a Gemini model in the middle of a tool turn, config commands that
+change nothing, and `localhost` binds.
+
+### Fixed
+- **The dashboard's memory figures on Windows:** "Gateway memory" included every running agent, and "Agent processes
+  memory" counted agents more than once. Each now counts only its own processes, so both read much lower.
+- **Switching to an Antigravity Gemini model in the middle of a tool turn:** a request whose tool calls were made by
+  another model, for example a Claude one, no longer fails with `missing a thought_signature`. The gateway sends Google's
+  placeholder signature with such calls.
+- **A config command that changes nothing** now prints `Nothing changed.` and writes neither `gateway.toml` nor its
+  `.bak`, so the previous change can still be undone from the backup.
+- **`serve` with `bind = "localhost"` or `"[::1]"`** starts instead of failing with `invalid bind IP`.
+- **`gateway token` on Linux and macOS** no longer says it copied the token; it fails and points to `--show`.
+- The help text of `gateway sub login --headless` covers Antigravity, and that of `gateway traffic` no longer says it
+  clears only client-side traffic.
+
 ## [0.16.3] - 2026-12-22
 Documentation only. No change to the gateway's code.
 

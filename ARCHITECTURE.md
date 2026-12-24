@@ -1,6 +1,6 @@
 # Architecture
 
-The shape of the gateway at `v0.16.3`. File-by-file detail is in [`docs/CODEMAP.md`](docs/CODEMAP.md);
+The shape of the gateway at `v0.16.4`. File-by-file detail is in [`docs/CODEMAP.md`](docs/CODEMAP.md);
 how to use it is in [`docs/USAGE.md`](docs/USAGE.md).
 
 One Rust process, loopback only, with no sidecars. It starts the agent CLIs as child processes and

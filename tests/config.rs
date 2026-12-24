@@ -27,6 +27,17 @@ token = "0123456789abcdef0123456789abcdef"
     let res = Config::load_from_str(toml_lan);
     assert!(matches!(res, Err(ConfigError::NonLoopbackBind(_))));
 
+    let toml_public = r#"
+[server]
+bind = "example.com"
+port = 8791
+
+[profiles.test]
+token = "0123456789abcdef0123456789abcdef"
+"#;
+    let res = Config::load_from_str(toml_public);
+    assert!(matches!(res, Err(ConfigError::NonLoopbackBind(_))));
+
     // Loopback hosts must be accepted: 127.0.0.1, localhost, ::1, [::1]
     for loopback in ["127.0.0.1", "localhost", "::1", "[::1]"] {
         let toml_valid = format!(
@@ -42,6 +53,22 @@ token = "0123456789abcdef0123456789abcdef"
         let config = Config::load_from_str(&toml_valid).expect("loopback host should be accepted");
         assert_eq!(config.server.bind, loopback);
     }
+}
+
+#[test]
+fn bind_ip_parses_localhost_and_bracketed_ipv6() {
+    use gateway::config::{bind_ip, is_loopback};
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+    assert_eq!(bind_ip("127.0.0.1"), Some(IpAddr::V4(Ipv4Addr::LOCALHOST)));
+    assert_eq!(bind_ip("localhost"), Some(IpAddr::V4(Ipv4Addr::LOCALHOST)));
+    assert_eq!(bind_ip("LocalHost"), Some(IpAddr::V4(Ipv4Addr::LOCALHOST)));
+    assert_eq!(bind_ip("::1"), Some(IpAddr::V6(Ipv6Addr::LOCALHOST)));
+    assert_eq!(bind_ip("[::1]"), Some(IpAddr::V6(Ipv6Addr::LOCALHOST)));
+    assert_eq!(bind_ip("0.0.0.0"), Some(IpAddr::V4(Ipv4Addr::UNSPECIFIED)));
+    assert!(!is_loopback("0.0.0.0"));
+    assert_eq!(bind_ip("example.com"), None);
+    assert!(!is_loopback("example.com"));
 }
 
 #[test]

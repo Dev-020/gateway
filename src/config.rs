@@ -798,16 +798,19 @@ pub enum ConfigError {
     MissingParentDir(PathBuf),
 }
 
-/// Check if a host/bind string is a loopback address.
-pub fn is_loopback(bind: &str) -> bool {
+/// Parse a host/bind string into an IP address (`localhost` maps to `127.0.0.1`, surrounding
+/// brackets are trimmed).
+pub fn bind_ip(bind: &str) -> Option<IpAddr> {
     let host = bind.trim_start_matches('[').trim_end_matches(']');
     if host.eq_ignore_ascii_case("localhost") {
-        return true;
+        return Some(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
     }
-    if let Ok(ip) = host.parse::<IpAddr>() {
-        return ip.is_loopback();
-    }
-    false
+    host.parse::<IpAddr>().ok()
+}
+
+/// Check if a host/bind string is a loopback address.
+pub fn is_loopback(bind: &str) -> bool {
+    bind_ip(bind).is_some_and(|ip| ip.is_loopback())
 }
 
 impl Config {

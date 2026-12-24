@@ -31,6 +31,9 @@ pub const MAX_SCHEMA_DEREFERENCE_DEPTH: usize = 64;
 /// Maximum schema AST nodes visited while inlining local JSON Schema references.
 pub const MAX_SCHEMA_DEREFERENCE_NODES: usize = 10_000;
 
+/// Dummy thoughtSignature for unsigned foreign tool calls on Gemini; Google documents it as a last resort.
+const SKIP_THOUGHT_SIGNATURE_VALIDATOR: &str = "skip_thought_signature_validator";
+
 const SCHEMA_MAP_KEYWORDS: [&str; 4] = [
     "properties",
     "patternProperties",
@@ -234,7 +237,7 @@ pub fn translate_request_with_thinking(
     let tools = translate_tools(obj.get("tools"))?;
     let has_tools = tools.is_some();
     let tool_config = translate_tool_choice(obj.get("tool_choice"), has_tools)?;
-    let (system_instruction, contents) = translate_messages(obj.get("messages"))?;
+    let (system_instruction, contents) = translate_messages(obj.get("messages"), model.family)?;
 
     let mut body = Map::new();
     body.insert("contents".to_string(), Value::Array(contents));
@@ -722,7 +725,10 @@ fn translate_tool_choice(
     }
 }
 
-fn translate_messages(val: Option<&Value>) -> Result<(Option<Value>, Vec<Value>), TranslateError> {
+fn translate_messages(
+    val: Option<&Value>,
+    model_family: AntigravityModelFamily,
+) -> Result<(Option<Value>, Vec<Value>), TranslateError> {
     let msgs = val
         .and_then(Value::as_array)
         .filter(|a| !a.is_empty())
@@ -756,7 +762,7 @@ fn translate_messages(val: Option<&Value>) -> Result<(Option<Value>, Vec<Value>)
                 push_turn(&mut contents, "user", parts);
             }
             "assistant" => {
-                let parts = translate_assistant_message(i, msg_obj, &mut tool_call_names)?;
+                let parts = translate_assistant_message(i, msg_obj, model_family, &mut tool_call_names)?;
                 push_turn(&mut contents, "model", parts);
             }
             "tool" => {
@@ -930,6 +936,7 @@ fn translate_image_url(index: usize, url: &str) -> Result<Value, TranslateError>
 fn translate_assistant_message(
     index: usize,
     msg_obj: &Map<String, Value>,
+    model_family: AntigravityModelFamily,
     tool_call_names: &mut HashMap<String, String>,
 ) -> Result<Vec<Value>, TranslateError> {
     let mut parts = Vec::new();
@@ -981,6 +988,8 @@ fn translate_assistant_message(
                 "Assistant message at index {index} 'tool_calls' must be an array"
             ))
         })?;
+        let mut first_call_part_idx: Option<usize> = None;
+        let mut any_call_signed = false;
         for (tc_idx, tc) in tool_calls.iter().enumerate() {
             let tc_obj = tc.as_object().ok_or_else(|| {
                 TranslateError::bad_request(format!(
@@ -1046,10 +1055,24 @@ fn translate_assistant_message(
                     "id": clean_id,
                 }),
             );
+            if first_call_part_idx.is_none() {
+                first_call_part_idx = Some(parts.len());
+            }
             if let Some(sig) = thought_sig {
+                any_call_signed = true;
                 part.insert("thoughtSignature".to_string(), Value::String(sig));
             }
             parts.push(Value::Object(part));
+        }
+        if model_family == AntigravityModelFamily::Gemini
+            && !any_call_signed
+            && let Some(first_idx) = first_call_part_idx
+            && let Some(obj) = parts[first_idx].as_object_mut()
+        {
+            obj.insert(
+                "thoughtSignature".to_string(),
+                Value::String(SKIP_THOUGHT_SIGNATURE_VALIDATOR.to_string()),
+            );
         }
     }
 

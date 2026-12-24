@@ -626,3 +626,117 @@ allowed_agents = [\"fake\"]
         .collect();
     assert_eq!(pi_widenings.len(), 1, "{out}");
 }
+
+#[test]
+fn noop_profile_set_add_model_writes_nothing_and_leaves_bak() {
+    let text = format!(
+        "\
+[gateway]
+model_name = \"orion\"
+
+[models.mistral]
+base_url = \"https://api.mistral.ai/v1\"
+keys = [\"env:MISTRAL_KEY\"]
+
+[profiles.one]
+token = \"{TOKEN_A}\"
+models = [\"mistral/*\"]
+"
+    );
+    let (dir, path) = setup(&text);
+    let bak = gateway::config_edit::backup_path(&path);
+
+    // Without an existing .bak, none is created.
+    let (ok, out, err) = run(&path, &["profile", "set", "one", "--add-model", "mistral/*"]);
+    assert!(ok, "{err}");
+    assert_eq!(out, "Nothing changed.\n", "{out:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), text.as_bytes());
+    assert!(!bak.exists(), "no-op must not create .bak");
+
+    // With an existing .bak, it is left byte for byte unchanged.
+    let bak_bytes = b"# previous backup\r\n";
+    std::fs::write(&bak, bak_bytes).unwrap();
+    let (ok, out, err) = run(&path, &["profile", "set", "one", "--add-model", "mistral/*"]);
+    assert!(ok, "{err}");
+    assert_eq!(out, "Nothing changed.\n", "{out:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), text.as_bytes());
+    assert_eq!(std::fs::read(&bak).unwrap(), bak_bytes);
+
+    let names: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names.len(), 2, "no temp files should remain: {names:?}");
+}
+
+#[test]
+fn noop_profile_set_different_quote_style_writes_nothing() {
+    let text = format!(
+        "\
+[gateway]
+model_name = 'orion'
+
+[profiles.one]
+token = '{TOKEN_A}'
+tool_policy = 'read-only'
+"
+    );
+    let (_dir, path) = setup(&text);
+    let bak = gateway::config_edit::backup_path(&path);
+
+    let (ok, out, err) = run(&path, &["profile", "set", "one", "--policy", "read-only"]);
+    assert!(ok, "{err}");
+    assert_eq!(out, "Nothing changed.\n", "{out:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), text.as_bytes());
+    assert!(!bak.exists(), "quote-only change must not create .bak");
+}
+
+#[test]
+fn real_change_still_writes_and_rolls_bak() {
+    let text = format!(
+        "\
+[gateway]
+model_name = \"orion\"
+
+[profiles.one]
+token = \"{TOKEN_A}\"
+tool_policy = \"read-only\"
+"
+    );
+    let (_dir, path) = setup(&text);
+    let bak = gateway::config_edit::backup_path(&path);
+
+    let (ok, out, err) = run(&path, &["profile", "set", "one", "--policy", "all"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("Updated profile 'one'."), "{out}");
+    assert_eq!(std::fs::read(&bak).unwrap(), text.as_bytes());
+    let updated = std::fs::read_to_string(&path).unwrap();
+    assert_ne!(updated, text);
+    assert_eq!(
+        Config::load_from_str(&updated).unwrap().profiles["one"].tool_policy,
+        gateway::policy::PolicyLevel::All
+    );
+}
+
+#[test]
+fn noop_chain_set_same_entries_writes_nothing() {
+    let text = fixture_config();
+    let (_dir, path) = setup(&text);
+    let bak = gateway::config_edit::backup_path(&path);
+
+    let (ok, out, err) = run(
+        &path,
+        &[
+            "chain",
+            "set",
+            "free",
+            "openrouter/openrouter/free",
+            "mistral/ministral-8b-latest",
+            "anthropic/claude-sonnet-5-5",
+        ],
+    );
+    assert!(ok, "{err}");
+    assert_eq!(out, "Nothing changed.\n", "{out:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), text.as_bytes());
+    assert!(!bak.exists(), "no-op chain set must not create .bak");
+}
