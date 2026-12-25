@@ -31,6 +31,30 @@ type BoxError = Box<dyn std::error::Error + Send + Sync>;
 /// The text a failed model call starts with (S0 10b).
 const WARNING_SIGN: char = '\u{26a0}';
 
+/// The ACP agent mode forced on every new session (#054).
+const DEFAULT_MODE_ID: &str = "default";
+
+/// Set the ACP session's mode to `default` right after `session/new` (#054).
+async fn set_default_mode(
+    client: &AcpClient,
+    session_id: &str,
+    deadline: tokio::time::Instant,
+) -> Result<(), BoxError> {
+    match tokio::time::timeout_at(
+        deadline,
+        client.request(
+            "session/set_mode",
+            json!({"sessionId": session_id, "modeId": DEFAULT_MODE_ID}),
+        ),
+    )
+    .await
+    {
+        Ok(Ok(_)) => Ok(()),
+        Ok(Err(e)) => Err(format!("failed to set agent mode to '{DEFAULT_MODE_ID}': {e}").into()),
+        Err(_) => Err(format!("timed out setting agent mode to '{DEFAULT_MODE_ID}'").into()),
+    }
+}
+
 struct AgySession {
     client: Arc<AcpClient>,
     /// The ACP session id; `new_context` replaces it.
@@ -122,10 +146,11 @@ impl AgyAdapter {
         let client = Arc::new(AcpClient::spawn(launch, handler)?);
         // The start guard can reach the process if this future is dropped.
         *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(client.clone());
-        let timeout = std::time::Duration::from_secs(self.start_timeout_seconds);
+        let deadline =
+            tokio::time::Instant::now() + std::time::Duration::from_secs(self.start_timeout_seconds);
         let model = self.config.model.clone();
         let params = new_params.clone();
-        let steps = async {
+        let created_step = async {
             client
                 .request(
                     "initialize",
@@ -138,27 +163,41 @@ impl AgyAdapter {
                 .and_then(Value::as_str)
                 .ok_or("session/new returned no sessionId")?
                 .to_string();
-            if let Some(model) = &model {
-                client
-                    .request(
-                        "session/set_model",
-                        json!({"sessionId": session_id, "modelId": model}),
-                    )
-                    .await?;
-            }
             Ok::<String, BoxError>(session_id)
         };
-        match tokio::time::timeout(timeout, steps).await {
-            Ok(Ok(session_id)) => Ok((client, session_id)),
+        let session_id = match tokio::time::timeout_at(deadline, created_step).await {
+            Ok(Ok(id)) => id,
             Ok(Err(e)) => {
                 client.kill().await;
-                Err(e)
+                return Err(e);
             }
             Err(_) => {
                 client.kill().await;
-                Err("agent readiness timed out".into())
+                return Err("agent readiness timed out".into());
+            }
+        };
+        if let Err(e) = set_default_mode(&client, &session_id, deadline).await {
+            client.kill().await;
+            return Err(e);
+        }
+        if let Some(model) = &model {
+            let model_step = client.request(
+                "session/set_model",
+                json!({"sessionId": session_id, "modelId": model}),
+            );
+            match tokio::time::timeout_at(deadline, model_step).await {
+                Ok(Ok(_)) => {}
+                Ok(Err(e)) => {
+                    client.kill().await;
+                    return Err(e.into());
+                }
+                Err(_) => {
+                    client.kill().await;
+                    return Err("agent readiness timed out".into());
+                }
             }
         }
+        Ok((client, session_id))
     }
 }
 
@@ -649,7 +688,9 @@ impl Adapter for AgyAdapter {
         session.client.drain_events().await;
         let old = session.session_id();
         let model = self.config.model.clone();
-        let steps = async {
+        let deadline =
+            tokio::time::Instant::now() + std::time::Duration::from_secs(self.start_timeout_seconds);
+        let created_step = async {
             let created = session
                 .client
                 .request("session/new", session.new_params.clone())
@@ -659,6 +700,15 @@ impl Adapter for AgyAdapter {
                 .and_then(Value::as_str)
                 .ok_or("session/new returned no sessionId")?
                 .to_string();
+            Ok::<String, BoxError>(new_id)
+        };
+        let new_id = match tokio::time::timeout_at(deadline, created_step).await {
+            Ok(Ok(id)) => id,
+            // A failure or a timeout: the supervisor restarts the process.
+            Ok(Err(_)) | Err(_) => return Ok(false),
+        };
+        set_default_mode(&session.client, &new_id, deadline).await?;
+        let finalize_step = async {
             if let Some(model) = &model {
                 session
                     .client
@@ -676,8 +726,7 @@ impl Adapter for AgyAdapter {
                 .await;
             Ok::<(), BoxError>(())
         };
-        let timeout = std::time::Duration::from_secs(self.start_timeout_seconds);
-        match tokio::time::timeout(timeout, steps).await {
+        match tokio::time::timeout_at(deadline, finalize_step).await {
             Ok(Ok(())) => Ok(true),
             // A failure or a timeout: the supervisor restarts the process.
             Ok(Err(_)) | Err(_) => Ok(false),

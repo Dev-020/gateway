@@ -1700,6 +1700,10 @@ fn record_skipped_agent(capture: &TurnCapture, n: u32, kind: &AgentKind, model: 
         finish_reason: None,
         truncated: false,
         refusal_line: false,
+        effort: None,
+        effort_from: None,
+        effort_asked: None,
+        effort_in_id: None,
     });
 }
 
@@ -1732,6 +1736,10 @@ fn record_skipped_agent_cooling(capture: &TurnCapture, n: u32, kind: &AgentKind,
         finish_reason: None,
         truncated: false,
         refusal_line: false,
+        effort: None,
+        effort_from: None,
+        effort_asked: None,
+        effort_in_id: None,
     });
 }
 
@@ -2077,6 +2085,10 @@ impl AttemptGuard {
                 finish_reason: self.finish_reason.take(),
                 truncated: self.truncated,
                 refusal_line: self.refusal_line,
+                effort: None,
+                effort_from: None,
+                effort_asked: None,
+                effort_in_id: None,
             };
             traffic.record_attempt(rec);
         }));

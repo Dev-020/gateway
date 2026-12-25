@@ -19,6 +19,7 @@ use futures::future::{BoxFuture, Shared};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::effort::{self, EffortLevel};
 use super::oauth::{
     BrowserOpener, DEFAULT_LOGIN_TIMEOUT, OAuthBodyStyle, OAuthLoginConfig, OAuthRefreshConfig,
     OAuthTokenState, RateLimitSnapshot, RateLimitWindowSnapshot, TokenStore, run_headless_login,
@@ -324,19 +325,20 @@ impl AnthropicSubscription {
     }
 
     /// Return cached `/v1/models` metadata, sharing one concurrent fetch across callers.
-    async fn cached_model_infos(&self) -> Vec<ModelInfo> {
+    /// Returns `Err(())` when the model list is unavailable and no cached list exists.
+    async fn cached_model_infos_checked(&self) -> Result<Vec<ModelInfo>, ()> {
         let flight = {
             let now = (self.clock)();
             let mut m = self.models_state.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(c) = &m.good
                 && now.saturating_duration_since(c.at) < self.model_cache_ttl
             {
-                return c.models.clone();
+                return Ok(c.models.clone());
             }
             if let Some(failed) = m.failed_at
                 && now.saturating_duration_since(failed) < MODELS_FAILURE_BACKOFF
             {
-                return m.good.as_ref().map(|c| c.models.clone()).unwrap_or_default();
+                return m.good.as_ref().map(|c| c.models.clone()).ok_or(());
             }
             match &m.inflight {
                 Some(f) => f.clone(),
@@ -347,7 +349,19 @@ impl AnthropicSubscription {
                 }
             }
         };
-        flight.await
+        let list = flight.await;
+        if list.is_empty() {
+            let m = self.models_state.lock().unwrap_or_else(|e| e.into_inner());
+            if m.good.is_none() {
+                return Err(());
+            }
+        }
+        Ok(list)
+    }
+
+    /// Return cached `/v1/models` metadata, returning an empty list if unavailable.
+    async fn cached_model_infos(&self) -> Vec<ModelInfo> {
+        self.cached_model_infos_checked().await.unwrap_or_default()
     }
 
     fn spawn_models_refresh(&self) -> ModelsFlight {
@@ -444,14 +458,40 @@ impl AnthropicSubscription {
         Ok((status, bytes))
     }
 
-    async fn lookup_model_info(&self, model_id: &str, request_deadline: tokio::time::Instant) -> ModelInfo {
-        let infos = tokio::time::timeout_at(request_deadline, self.cached_model_infos())
-            .await
-            .unwrap_or_default();
-        infos
-            .into_iter()
-            .find(|m| m.id == model_id)
-            .unwrap_or_else(|| ModelInfo::unknown(model_id))
+    async fn resolve_model_and_effort(
+        &self,
+        model_id: &str,
+        app_effort: Option<(EffortLevel, &str)>,
+        request_deadline: tokio::time::Instant,
+    ) -> Result<(ModelInfo, Option<EffortLevel>, effort::EffortRecord), ResolveModelFailure> {
+        let infos = match tokio::time::timeout_at(request_deadline, self.cached_model_infos_checked()).await {
+            Ok(Ok(list)) => list,
+            Ok(Err(())) | Err(_) => {
+                if effort::split_level_id(model_id).is_some() {
+                    return Err(ResolveModelFailure::Unavailable);
+                }
+                let (sent, rec) = effort::resolve_effort(app_effort, None, &[]);
+                return Ok((ModelInfo::unknown(model_id), sent, rec));
+            }
+        };
+        // 1. Exact match: a real model name always wins.
+        if let Some(info) = infos.iter().find(|m| m.id == model_id).cloned() {
+            let (sent, rec) = effort::resolve_effort(app_effort, None, &info.effort_levels);
+            return Ok((info, sent, rec));
+        }
+        // 2. `<model>-<level>` where `<model>` is in the list and takes effort.
+        if let Some((base, id_level)) = effort::split_level_id(model_id)
+            && let Some(base_info) = infos.into_iter().find(|m| m.id == base)
+        {
+            if base_info.effort_levels.is_empty() {
+                return Err(ResolveModelFailure::NotFound);
+            }
+            let (sent, rec) = effort::resolve_effort(app_effort, Some(id_level), &base_info.effort_levels);
+            return Ok((base_info, sent, rec));
+        }
+        // 3. Unknown id: pass through unchanged so the provider refuses it as today.
+        let (sent, rec) = effort::resolve_effort(app_effort, None, &[]);
+        Ok((ModelInfo::unknown(model_id), sent, rec))
     }
 
     async fn send_messages_http(
@@ -484,6 +524,11 @@ enum ModelFetchFailure {
     Failed,
 }
 
+enum ResolveModelFailure {
+    Unavailable,
+    NotFound,
+}
+
 #[async_trait]
 impl SubscriptionProvider for AnthropicSubscription {
     fn name(&self) -> &str {
@@ -500,6 +545,33 @@ impl SubscriptionProvider for AnthropicSubscription {
                 .collect(),
             None => infos.into_iter().map(|m| m.id).collect(),
         }
+    }
+
+    async fn extra_model_ids(&self, exact_ids: &[String]) -> Vec<String> {
+        let infos = self.cached_model_infos().await;
+        let mut out = Vec::new();
+        for id in exact_ids {
+            // Exact real model ids are already handled by `model_ids()`.
+            if infos.iter().any(|m| m.id == *id) {
+                continue;
+            }
+            let Some((base, _level)) = effort::split_level_id(id) else {
+                continue;
+            };
+            let Some(base_info) = infos.iter().find(|m| m.id == base) else {
+                continue;
+            };
+            if base_info.effort_levels.is_empty() {
+                continue;
+            }
+            if let Some(allowed) = &self.configured_models
+                && !allowed.iter().any(|a| a == id || a == base)
+            {
+                continue;
+            }
+            out.push(id.clone());
+        }
+        out
     }
 
     async fn attempt(&self, model_id: &str, req: SubscriptionRequest<'_>) -> SubscriptionAttempt {
@@ -555,6 +627,18 @@ impl SubscriptionProvider for AnthropicSubscription {
             }
         };
 
+        let app_effort = match effort::parse_app_effort(req_json.get("reasoning_effort")) {
+            Ok(e) => e,
+            Err(msg) => {
+                return finish_err(
+                    guard,
+                    "invalid_request",
+                    &msg,
+                    bad_request_failure(&msg, "invalid_request_error", &upstream_tag),
+                );
+            }
+        };
+
         let refresh_cfg = self.refresh_config();
         let mut access =
             match tokio::time::timeout_at(request_deadline, self.store.get_valid_access_token(&refresh_cfg))
@@ -582,8 +666,52 @@ impl SubscriptionProvider for AnthropicSubscription {
                 }
             };
 
-        let model_info = self.lookup_model_info(model_id, request_deadline).await;
-        let translated = match translate::translate_request(&req_json, &model_info, self.thinking) {
+        let (model_info, sent_effort, effort_rec) = match self
+            .resolve_model_and_effort(
+                model_id,
+                app_effort.as_ref().map(|(l, s)| (*l, s.as_str())),
+                request_deadline,
+            )
+            .await
+        {
+            Ok(res) => res,
+            Err(ResolveModelFailure::Unavailable) => {
+                return finish_err(
+                    guard,
+                    "network",
+                    "subscription model list unavailable",
+                    unavailable_failure(self.name(), &upstream_tag),
+                );
+            }
+            Err(ResolveModelFailure::NotFound) => {
+                let msg = format!("The model '{upstream_tag}' does not exist");
+                return finish_err(
+                    guard,
+                    "other",
+                    &msg,
+                    model_not_found_failure(msg.clone(), &upstream_tag),
+                );
+            }
+        };
+        guard.set_effort(effort_rec.clone());
+        if !effort_rec.is_empty() {
+            tracing::debug!(
+                subscription = self.name(),
+                model = model_id,
+                resolved_model = %model_info.id,
+                effort = effort_rec.effort.as_deref().unwrap_or(""),
+                effort_from = effort_rec.effort_from.as_deref().unwrap_or(""),
+                effort_asked = effort_rec.effort_asked.as_deref().unwrap_or(""),
+                effort_in_id = effort_rec.effort_in_id.as_deref().unwrap_or(""),
+                "reasoning effort"
+            );
+        }
+        let translated = match translate::translate_request_with_effort(
+            &req_json,
+            &model_info,
+            self.thinking,
+            sent_effort,
+        ) {
             Ok(t) => t,
             Err(e) => {
                 return finish_err(
@@ -652,6 +780,7 @@ impl SubscriptionProvider for AnthropicSubscription {
             drop(resp);
 
             guard = HttpAttemptGuard::start(&capture, "subscription", self.name(), Some(model_id));
+            guard.set_effort(effort_rec.clone());
             access = match tokio::time::timeout_at(
                 request_deadline,
                 self.store.refresh_after_401(&access, &refresh_cfg),
@@ -1045,6 +1174,23 @@ fn build_streaming_response(
     headers.insert("x-accel-buffering", HeaderValue::from_static("no"));
     set_upstream_header(headers, upstream_tag);
     response
+}
+
+fn model_not_found_failure(message: String, upstream_tag: &str) -> SubscriptionAttempt {
+    let body = OpenAiErrorResponse::new(
+        message,
+        "invalid_request_error",
+        None,
+        Some("model_not_found".to_string()),
+    );
+    let mut response = (StatusCode::NOT_FOUND, axum::Json(body)).into_response();
+    set_upstream_header(response.headers_mut(), upstream_tag);
+    SubscriptionAttempt::Failure {
+        status: StatusCode::NOT_FOUND.as_u16(),
+        falls_back: true,
+        retry_after: None,
+        response,
+    }
 }
 
 fn bad_request_failure(message: &str, code: &str, upstream_tag: &str) -> SubscriptionAttempt {

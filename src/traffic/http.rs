@@ -130,6 +130,10 @@ impl UpstreamCapture {
             finish_reason: None,
             truncated: false,
             refusal_line: false,
+            effort: None,
+            effort_from: None,
+            effort_asked: None,
+            effort_in_id: None,
         });
     }
 
@@ -208,6 +212,7 @@ pub struct HttpAttemptGuard {
     content_type: Option<String>,
     recv_mode: RecvMode,
     truncated: bool,
+    effort: crate::subscriptions::effort::EffortRecord,
     armed: bool,
 }
 
@@ -246,8 +251,14 @@ impl HttpAttemptGuard {
             content_type: None,
             recv_mode: RecvMode::None,
             truncated: false,
+            effort: crate::subscriptions::effort::EffortRecord::default(),
             armed: true,
         }
+    }
+
+    /// Attach reasoning-effort metadata to this attempt record.
+    pub fn set_effort(&mut self, effort: crate::subscriptions::effort::EffortRecord) {
+        self.effort = effort;
     }
 
     /// Record what was sent upstream: URL (sanitized on flush), header names only, and body bytes.
@@ -541,6 +552,10 @@ impl HttpAttemptGuard {
                 finish_reason,
                 truncated,
                 refusal_line: false,
+                effort: self.effort.effort.take(),
+                effort_from: self.effort.effort_from.take(),
+                effort_asked: self.effort.effort_asked.take(),
+                effort_in_id: self.effort.effort_in_id.take(),
             });
         }));
         if res.is_err() {

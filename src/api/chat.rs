@@ -463,12 +463,13 @@ async fn try_chain(
     Some(
         state
             .passthrough
-            .chain_with_capture(
+            .chain_with_profile_and_capture(
                 resolved,
                 chain,
                 &state.config.models,
                 &state.subscriptions,
                 &auth_profile.name,
+                Some(&auth_profile.profile),
                 raw_bytes,
                 headers,
                 deadline,
@@ -564,10 +565,11 @@ async fn try_subscription(
     Some(
         state
             .subscriptions
-            .chat_with_capture(
+            .chat_with_profile_and_capture(
                 name,
                 model_id,
                 &auth_profile.name,
+                &auth_profile.profile,
                 raw_bytes,
                 deadline,
                 capture.clone(),

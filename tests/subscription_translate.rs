@@ -28,6 +28,7 @@ fn adaptive_model() -> ModelInfo {
         max_tokens: Some(128_000),
         adaptive: true,
         between_tools: true,
+        effort_levels: Vec::new(),
     }
 }
 
@@ -37,6 +38,7 @@ fn non_adaptive_model() -> ModelInfo {
         max_tokens: Some(64_000),
         adaptive: false,
         between_tools: false,
+        effort_levels: Vec::new(),
     }
 }
 

@@ -1624,6 +1624,19 @@ details.block > summary.bt::-webkit-details-marker{display:none}
     container.appendChild(blk);
   }
 
+  function formatEffortLine(a) {
+    if (!a.effort && !a.effort_from && !a.effort_asked && !a.effort_in_id) return null;
+    const notes = [];
+    if (a.effort_in_id) notes.push('the model id said ' + a.effort_in_id);
+    if (a.effort_asked) notes.push('asked for ' + a.effort_asked);
+    const suffix = notes.length > 0 ? (' (' + notes.join(', ') + ')') : '';
+    if (a.effort) {
+      const fromPart = a.effort_from ? (', from the ' + a.effort_from) : '';
+      return 'Effort: ' + a.effort + fromPart + suffix;
+    }
+    return 'Effort: not sent' + suffix;
+  }
+
   function renderUpstreamAttempts(container, attempts) {
     if (!attempts || attempts.length === 0) {
       container.appendChild(mk('div', 'empty', 'No upstream attempts captured.'));
@@ -1653,6 +1666,13 @@ details.block > summary.bt::-webkit-details-marker{display:none}
         if (a.took_over_by) meta.appendChild(mk('span', null, 'took over by: ' + a.took_over_by));
       }
       card.appendChild(meta);
+
+      const effortLine = formatEffortLine(a);
+      if (effortLine) {
+        const eb = mk('div', 'att-meta');
+        eb.appendChild(mk('span', null, effortLine));
+        card.appendChild(eb);
+      }
 
       if (a.message) {
         const mb = mk('div', a.status === 'skipped' ? 'block' : 'block errb');

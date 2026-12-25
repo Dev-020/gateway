@@ -901,6 +901,10 @@ mod tests {
             finish_reason: Some("stop".to_string()),
             truncated: false,
             refusal_line: false,
+            effort: None,
+            effort_from: None,
+            effort_asked: None,
+            effort_in_id: None,
         };
         cap_attempt_record_size(&mut att, MAX_ATTEMPT_RECORD_BYTES);
         assert!(att.truncated);

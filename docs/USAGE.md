@@ -1,6 +1,6 @@
 # Using the gateway
 
-Setup, then every feature and setting, for `v0.18.0`. Every command is Git Bash. What the gateway
+Setup, then every feature and setting, for `v0.19.0`. Every command is Git Bash. What the gateway
 is: [`README.md`](../README.md). How it works inside: [`ARCHITECTURE.md`](../ARCHITECTURE.md).
 
 Contents: [Build](#1-build) · [First run](#2-first-run) · [Agents](#3-agents) ·
@@ -347,6 +347,43 @@ Restart `serve`, then ask for `<name>/<model>`; `GET /v1/models` lists them.
 - **Antigravity tool call ids** are long and carry a signature after `~`. Send `tool_calls[].id`
   back unchanged. When a conversation then moves to another provider, the gateway shortens them on
   the way out.
+
+### Reasoning effort
+
+On Claude subscription models, effort can be set in two ways:
+
+1. **The app's `reasoning_effort` field** in the chat completion request. Accepted values (exact
+   lower case): `low`, `medium`, `high`, `xhigh`, `max`, plus `none`, `minimal` and `off` (all sent
+   as `low`). Absent, `null` or `""` counts as not set. Any other value returns HTTP 400.
+2. **A level id** (`<subscription>/<model>-<low|medium|high|xhigh|max>`), added as an exact entry
+   in the profile's `subscriptions` list:
+
+   ```toml
+   [profiles.cli]
+   subscriptions = ["anthropic/*", "anthropic/claude-opus-5-5-high", "anthropic/claude-opus-5-5-low"]
+   ```
+
+   Wildcards such as `anthropic/*` list plain model ids only, so `/v1/models` stays short. Exact
+   level ids are listed right after the subscription's plain ids in the profile's order. A real model
+   id from the provider always wins over a level-id split. A level the model lacks steps down to the
+   highest supported level not above it (or the lowest above if none). On a model with no effort
+   setting, a level id returns 404.
+
+**Which wins:** the app's `reasoning_effort` always wins over a level in the model id. Listing only
+`-low` in a profile does **not** cap what an app may ask for on Claude subscriptions: an app can
+still send `reasoning_effort: "max"` to it.
+
+**Apps with a reasoning switch:** once you mark a model as a reasoning model in some apps, they send
+`reasoning_effort: "medium"` by default even when you did not pick a level. That overrides `-high`
+or `-max` in the model id. Leave that switch off for level ids you want to fix at a specific level.
+
+On Antigravity models whose ids already carry a level (`-low`, `-medium`, `-high`, `-xhigh`,
+`-max`), sending `reasoning_effort` switches to the nearest matching sibling id that is both in the
+provider's model list and allowed by the profile (stepping down first, then up). So on Antigravity
+the profile's allowlist does cap the reachable level.
+
+The traffic log and the dashboard's request view show the effort sent and where it came from (for
+example `Effort: medium, from the app (the model id said high)`).
 
 ### Subscription errors
 

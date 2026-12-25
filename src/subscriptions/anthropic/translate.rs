@@ -16,6 +16,7 @@ use crate::api::types::{
     ChunkToolCall, FunctionCall, ResponseMessage, ToolCall, Usage,
 };
 use crate::config::ThinkingOutputMode;
+use crate::subscriptions::effort::EffortLevel;
 use crate::tool_ids::outbound_tool_id;
 
 pub type ThinkingMode = ThinkingOutputMode;
@@ -51,6 +52,7 @@ pub struct ModelInfo {
     pub max_tokens: Option<usize>,
     pub adaptive: bool,
     pub between_tools: bool,
+    pub effort_levels: Vec<EffortLevel>,
 }
 
 impl ModelInfo {
@@ -61,6 +63,7 @@ impl ModelInfo {
             max_tokens: None,
             adaptive: false,
             between_tools: false,
+            effort_levels: Vec::new(),
         }
     }
 
@@ -89,11 +92,24 @@ impl ModelInfo {
             .and_then(|b| b.get("supported"))
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let effort_obj = val.get("capabilities").and_then(|c| c.get("effort"));
+        let effort_levels = EffortLevel::ALL
+            .iter()
+            .copied()
+            .filter(|level| {
+                effort_obj
+                    .and_then(|e| e.get(level.as_str()))
+                    .and_then(|l| l.get("supported"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            })
+            .collect();
         Some(Self {
             id: id.to_string(),
             max_tokens,
             adaptive,
             between_tools,
+            effort_levels,
         })
     }
 }
@@ -209,6 +225,16 @@ pub fn translate_request(
     model: &ModelInfo,
     thinking: ThinkingMode,
 ) -> Result<Translated, TranslateError> {
+    translate_request_with_effort(req, model, thinking, None)
+}
+
+/// Translate an OpenAI request into an Anthropic `/v1/messages` body, optionally setting `output_config.effort`.
+pub fn translate_request_with_effort(
+    req: &Value,
+    model: &ModelInfo,
+    thinking: ThinkingMode,
+    effort: Option<EffortLevel>,
+) -> Result<Translated, TranslateError> {
     let obj = req
         .as_object()
         .ok_or_else(|| TranslateError::bad_request("Request body must be a JSON object"))?;
@@ -292,6 +318,9 @@ pub fn translate_request(
             "thinking".to_string(),
             json!({ "type": "adaptive", "display": display }),
         );
+    }
+    if let Some(level) = effort {
+        body.insert("output_config".to_string(), json!({ "effort": level.as_str() }));
     }
 
     Ok(Translated {

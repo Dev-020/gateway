@@ -20,6 +20,7 @@ use futures::future::{BoxFuture, Shared};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::effort::{self, EffortLevel, EffortRecord};
 use super::oauth::{
     BrowserOpener, DEFAULT_LOGIN_TIMEOUT, OAuthBodyStyle, OAuthLoginConfig, OAuthRefreshConfig,
     OAuthTokenState, RateLimitSnapshot, RateLimitWindowSnapshot, TokenStore, run_headless_login,
@@ -32,7 +33,7 @@ use super::{
 };
 use crate::api::errors::OpenAiErrorResponse;
 use crate::api::sse::{current_epoch_seconds, format_sse_error};
-use crate::config::{SubscriptionConfig, ThinkingOutputMode};
+use crate::config::{ProfileConfig, SubscriptionConfig, ThinkingOutputMode};
 use crate::passthrough::{Clock, DEFAULT_MODEL_CACHE_TTL};
 use crate::secret::{Secret, SecretVault};
 use crate::traffic::http::{HttpAttemptGuard, UpstreamCapture, http_failure_code};
@@ -693,6 +694,7 @@ impl AntigravitySubscription {
         deadline: tokio::time::Instant,
         capture: &UpstreamCapture,
         mut guard: HttpAttemptGuard,
+        effort_rec: &EffortRecord,
     ) -> Result<(reqwest::Response, HttpAttemptGuard), Box<(StreamSendError, HttpAttemptGuard)>> {
         let len = self.endpoints.base_urls.len();
         if len == 0 {
@@ -732,6 +734,7 @@ impl AntigravitySubscription {
                         guard.set_took_over_by(self.name());
                         guard.finish();
                         guard = HttpAttemptGuard::start(capture, "subscription", self.name(), Some(model_id));
+                        guard.set_effort(effort_rec.clone());
                         continue;
                     }
                     return Err(Box::new((StreamSendError::Unavailable, guard)));
@@ -747,6 +750,7 @@ impl AntigravitySubscription {
                         guard.set_took_over_by(self.name());
                         guard.finish();
                         guard = HttpAttemptGuard::start(capture, "subscription", self.name(), Some(model_id));
+                        guard.set_effort(effort_rec.clone());
                         continue;
                     }
                     return Err(Box::new((StreamSendError::Unavailable, guard)));
@@ -774,6 +778,7 @@ impl AntigravitySubscription {
                     guard.set_took_over_by(self.name());
                     guard.finish();
                     guard = HttpAttemptGuard::start(capture, "subscription", self.name(), Some(model_id));
+                    guard.set_effort(effort_rec.clone());
                     continue;
                 }
                 return Err(Box::new((StreamSendError::ServerError(status), guard)));
@@ -786,6 +791,7 @@ impl AntigravitySubscription {
                     guard.set_took_over_by(self.name());
                     guard.finish();
                     guard = HttpAttemptGuard::start(capture, "subscription", self.name(), Some(model_id));
+                    guard.set_effort(effort_rec.clone());
                     continue;
                 }
                 return Err(Box::new((
@@ -916,45 +922,72 @@ impl AntigravitySubscription {
             );
         }
     }
-}
-
-enum CatalogFetchFailure {
-    NotLoggedIn,
-    Failed,
-}
-
-enum StreamSendError {
-    ServerError(StatusCode),
-    Unavailable,
-}
-
-#[async_trait]
-impl SubscriptionProvider for AntigravitySubscription {
-    fn name(&self) -> &str {
-        self.store.name()
+    async fn resolve_antigravity_effort(
+        &self,
+        model_id: &str,
+        req_json: &Value,
+        profile: Option<&ProfileConfig>,
+        request_deadline: tokio::time::Instant,
+    ) -> Result<(String, EffortRecord), String> {
+        let Some((stem, id_level)) = effort::split_level_id(model_id) else {
+            return Ok((model_id.to_string(), EffortRecord::default()));
+        };
+        let app_effort = effort::parse_app_effort(req_json.get("reasoning_effort"))?;
+        let Some((desired, raw_word)) = app_effort else {
+            return Ok((
+                model_id.to_string(),
+                EffortRecord {
+                    effort: Some(id_level.as_str().to_string()),
+                    effort_from: Some("model id".to_string()),
+                    effort_asked: None,
+                    effort_in_id: None,
+                },
+            ));
+        };
+        let (effective_model, sent_level) = if let Some(profile) = profile {
+            let catalog = tokio::time::timeout_at(request_deadline, self.fetch_catalog())
+                .await
+                .unwrap_or_default();
+            let candidates: Vec<EffortLevel> = EffortLevel::ALL
+                .iter()
+                .copied()
+                .filter(|lvl| {
+                    let cand = format!("{stem}-{}", lvl.as_str());
+                    if !catalog.iter().any(|m| m.id == cand) {
+                        return false;
+                    }
+                    if let Some(allowed) = &self.configured_models
+                        && !allowed.iter().any(|a| a == &cand)
+                    {
+                        return false;
+                    }
+                    let full = format!("{}/{cand}", self.name());
+                    profile.allows_subscription(&full)
+                })
+                .collect();
+            match effort::step_down(desired, &candidates) {
+                Some(picked) => (format!("{stem}-{}", picked.as_str()), picked),
+                None => (model_id.to_string(), id_level),
+            }
+        } else {
+            (model_id.to_string(), id_level)
+        };
+        let effort_asked = (sent_level.as_str() != raw_word).then_some(raw_word);
+        let effort_in_id = (id_level != sent_level).then(|| id_level.as_str().to_string());
+        let rec = EffortRecord {
+            effort: Some(sent_level.as_str().to_string()),
+            effort_from: Some("app".to_string()),
+            effort_asked,
+            effort_in_id,
+        };
+        Ok((effective_model, rec))
     }
 
-    async fn model_ids(&self) -> Vec<String> {
-        let infos = self.fetch_catalog().await;
-        match &self.configured_models {
-            Some(allowed) => infos
-                .into_iter()
-                .map(|m| m.id)
-                .filter(|id| allowed.iter().any(|a| a == id))
-                .collect(),
-            None => infos.into_iter().map(|m| m.id).collect(),
-        }
-    }
-
-    async fn attempt(&self, model_id: &str, req: SubscriptionRequest<'_>) -> SubscriptionAttempt {
-        self.attempt_with_capture(model_id, req, UpstreamCapture::disabled())
-            .await
-    }
-
-    async fn attempt_with_capture(
+    async fn attempt_inner(
         &self,
         model_id: &str,
         req: SubscriptionRequest<'_>,
+        profile: Option<&ProfileConfig>,
         capture: UpstreamCapture,
     ) -> SubscriptionAttempt {
         let finish_err = |mut guard: HttpAttemptGuard,
@@ -972,12 +1005,11 @@ impl SubscriptionProvider for AntigravitySubscription {
         };
 
         let request_deadline = tokio::time::Instant::now() + req.deadline;
-        let upstream_tag = format!("{}/{model_id}", self.name());
-        let guard = HttpAttemptGuard::start(&capture, "subscription", self.name(), Some(model_id));
-
         let req_json: Value = match serde_json::from_slice::<Value>(req.raw_body) {
             Ok(v) if v.is_object() => v,
             Ok(_) => {
+                let upstream_tag = format!("{}/{model_id}", self.name());
+                let guard = HttpAttemptGuard::start(&capture, "subscription", self.name(), Some(model_id));
                 return finish_err(
                     guard,
                     "invalid_request",
@@ -990,6 +1022,8 @@ impl SubscriptionProvider for AntigravitySubscription {
                 );
             }
             Err(_) => {
+                let upstream_tag = format!("{}/{model_id}", self.name());
+                let guard = HttpAttemptGuard::start(&capture, "subscription", self.name(), Some(model_id));
                 return finish_err(
                     guard,
                     "invalid_request",
@@ -998,6 +1032,38 @@ impl SubscriptionProvider for AntigravitySubscription {
                 );
             }
         };
+
+        let (effective_model, effort_rec) = match self
+            .resolve_antigravity_effort(model_id, &req_json, profile, request_deadline)
+            .await
+        {
+            Ok(res) => res,
+            Err(msg) => {
+                let upstream_tag = format!("{}/{model_id}", self.name());
+                let guard = HttpAttemptGuard::start(&capture, "subscription", self.name(), Some(model_id));
+                return finish_err(
+                    guard,
+                    "invalid_request",
+                    &msg,
+                    bad_request_failure(&msg, "invalid_request_error", &upstream_tag),
+                );
+            }
+        };
+        let model_id = effective_model.as_str();
+        let upstream_tag = format!("{}/{model_id}", self.name());
+        let mut guard = HttpAttemptGuard::start(&capture, "subscription", self.name(), Some(model_id));
+        guard.set_effort(effort_rec.clone());
+        if !effort_rec.is_empty() {
+            tracing::debug!(
+                subscription = self.name(),
+                model = model_id,
+                effort = effort_rec.effort.as_deref().unwrap_or(""),
+                effort_from = effort_rec.effort_from.as_deref().unwrap_or(""),
+                effort_asked = effort_rec.effort_asked.as_deref().unwrap_or(""),
+                effort_in_id = effort_rec.effort_in_id.as_deref().unwrap_or(""),
+                "reasoning effort"
+            );
+        }
 
         let stored_state = match tokio::time::timeout_at(request_deadline, self.store.status()).await {
             Ok(Ok(Some(st))) => st,
@@ -1114,6 +1180,7 @@ impl SubscriptionProvider for AntigravitySubscription {
                 request_deadline,
                 &capture,
                 guard,
+                &effort_rec,
             )
             .await
         {
@@ -1144,7 +1211,9 @@ impl SubscriptionProvider for AntigravitySubscription {
             guard.finish();
             drop(resp);
 
-            let retry_guard = HttpAttemptGuard::start(&capture, "subscription", self.name(), Some(model_id));
+            let mut retry_guard =
+                HttpAttemptGuard::start(&capture, "subscription", self.name(), Some(model_id));
+            retry_guard.set_effort(effort_rec.clone());
             access = match tokio::time::timeout_at(
                 request_deadline,
                 self.store.refresh_after_401(&access, &refresh_cfg),
@@ -1181,6 +1250,7 @@ impl SubscriptionProvider for AntigravitySubscription {
                     request_deadline,
                     &capture,
                     retry_guard,
+                    &effort_rec,
                 )
                 .await
             {
@@ -1270,6 +1340,59 @@ impl SubscriptionProvider for AntigravitySubscription {
             guard,
         )
         .await
+    }
+}
+
+enum CatalogFetchFailure {
+    NotLoggedIn,
+    Failed,
+}
+
+enum StreamSendError {
+    ServerError(StatusCode),
+    Unavailable,
+}
+
+#[async_trait]
+impl SubscriptionProvider for AntigravitySubscription {
+    fn name(&self) -> &str {
+        self.store.name()
+    }
+
+    async fn model_ids(&self) -> Vec<String> {
+        let infos = self.fetch_catalog().await;
+        match &self.configured_models {
+            Some(allowed) => infos
+                .into_iter()
+                .map(|m| m.id)
+                .filter(|id| allowed.iter().any(|a| a == id))
+                .collect(),
+            None => infos.into_iter().map(|m| m.id).collect(),
+        }
+    }
+
+    async fn attempt(&self, model_id: &str, req: SubscriptionRequest<'_>) -> SubscriptionAttempt {
+        self.attempt_with_capture(model_id, req, UpstreamCapture::disabled())
+            .await
+    }
+
+    async fn attempt_with_capture(
+        &self,
+        model_id: &str,
+        req: SubscriptionRequest<'_>,
+        capture: UpstreamCapture,
+    ) -> SubscriptionAttempt {
+        self.attempt_inner(model_id, req, None, capture).await
+    }
+
+    async fn attempt_with_profile(
+        &self,
+        model_id: &str,
+        req: SubscriptionRequest<'_>,
+        profile: &ProfileConfig,
+        capture: UpstreamCapture,
+    ) -> SubscriptionAttempt {
+        self.attempt_inner(model_id, req, Some(profile), capture).await
     }
 
     async fn usage(&self) -> UsageReport {

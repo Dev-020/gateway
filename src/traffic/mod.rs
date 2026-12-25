@@ -121,6 +121,14 @@ pub struct AttemptRecord {
     pub truncated: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub refusal_line: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort_asked: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort_in_id: Option<String>,
 }
 
 /// One parsed line from a daily traffic JSONL file.

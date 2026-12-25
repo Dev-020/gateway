@@ -2530,6 +2530,10 @@ fn mixed_jsonl_compatibility_retention_and_traffic_clear() {
         finish_reason: Some("stop".to_string()),
         truncated: false,
         refusal_line: false,
+        effort: None,
+        effort_from: None,
+        effort_asked: None,
+        effort_in_id: None,
     };
     let req2 = TrafficRecord {
         id: "tr_000000000000000000000002".to_string(),

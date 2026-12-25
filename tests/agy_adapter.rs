@@ -1406,3 +1406,133 @@ async fn refused_permission_with_empty_reply_emits_refusal_line_without_leaking_
 
     a.stop(h).await.expect("stop");
 }
+
+// ---------------------------------------------------------------------------------------------
+// #054: session/set_mode {"modeId": "default"} after every session/new
+// ---------------------------------------------------------------------------------------------
+
+fn method_names(msgs: &[Value]) -> Vec<&str> {
+    msgs.iter()
+        .filter_map(|m| m.get("method").and_then(Value::as_str))
+        .collect()
+}
+
+#[tokio::test]
+async fn set_mode_default_is_sent_after_every_session_new_before_set_model() {
+    for policy in [PolicyLevel::ReadOnly, PolicyLevel::Unrestricted] {
+        let fx = fx();
+        let mut cfg = config(&fx.profile);
+        cfg.model = Some("fake-model".to_string());
+        let a = AgyAdapter::new(cfg, &fx.data, 10);
+        let h = a.start(&spec(policy, vec![fx.ws.clone()])).await.expect("start");
+        assert!(a.new_context(&h).await.expect("new_context"));
+
+        let msgs = received(&fx.profile);
+        let methods = method_names(&msgs);
+        assert_eq!(
+            methods,
+            vec![
+                "initialize",
+                "session/new",
+                "session/set_mode",
+                "session/set_model",
+                "session/new",
+                "session/set_mode",
+                "session/set_model",
+                "session/close",
+            ],
+            "policy {policy}"
+        );
+        let modes = calls(&msgs, "session/set_mode");
+        assert_eq!(modes.len(), 2, "policy {policy}");
+        assert_eq!(
+            modes[0]["params"],
+            json!({"sessionId": "fake-session-1", "modeId": "default"}),
+            "policy {policy}"
+        );
+        assert_eq!(
+            modes[1]["params"],
+            json!({"sessionId": "fake-session-2", "modeId": "default"}),
+            "policy {policy}"
+        );
+        a.stop(h).await.expect("stop");
+    }
+}
+
+#[tokio::test]
+async fn refused_set_mode_fails_start_and_names_the_mode() {
+    let fx = fx();
+    std::fs::write(fx.profile.join("fake_acp.flags"), "refuse-set-mode\n").unwrap();
+    let a = adapter(&fx);
+    let err = a
+        .start(&spec(PolicyLevel::ReadOnly, vec![fx.ws.clone()]))
+        .await
+        .expect_err("refused set_mode must fail start");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("mode") && msg.contains("default"),
+        "error should name the mode: {msg}"
+    );
+    let msgs = received(&fx.profile);
+    assert!(
+        calls(&msgs, "session/prompt").is_empty(),
+        "no prompt must be sent when set_mode fails"
+    );
+    let work = fx.data.join("work");
+    let leftovers = std::fs::read_dir(&work).map(|d| d.count()).unwrap_or(0);
+    assert_eq!(leftovers, 0, "the private folder was removed");
+}
+
+#[tokio::test]
+async fn refused_set_mode_at_new_context_fails_and_sends_no_prompt() {
+    let fx = fx();
+    std::fs::write(fx.profile.join("fake_acp.flags"), "refuse-second-set-mode\n").unwrap();
+    let mut cfg = config(&fx.profile);
+    cfg.model = Some("fake-model".to_string());
+    let a = AgyAdapter::new(cfg, &fx.data, 10);
+    let h = a
+        .start(&spec(PolicyLevel::ReadOnly, vec![fx.ws.clone()]))
+        .await
+        .expect("start");
+    let err = a
+        .new_context(&h)
+        .await
+        .expect_err("refused set_mode at new_context must fail");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("mode") && msg.contains("default"),
+        "error should name the mode: {msg}"
+    );
+    let msgs = received(&fx.profile);
+    assert!(
+        calls(&msgs, "session/prompt").is_empty(),
+        "no prompt must follow a refused set_mode"
+    );
+    assert_eq!(
+        calls(&msgs, "session/set_model").len(),
+        1,
+        "set_model must not be sent after a refused set_mode"
+    );
+    a.stop(h).await.expect("stop");
+}
+
+#[tokio::test]
+async fn stalled_set_mode_times_out_start_and_names_the_mode() {
+    let fx = fx();
+    std::fs::write(fx.profile.join("fake_acp.flags"), "stall-set-mode\n").unwrap();
+    let a = AgyAdapter::new(config(&fx.profile), &fx.data, 1);
+    let err = a
+        .start(&spec(PolicyLevel::ReadOnly, vec![fx.ws.clone()]))
+        .await
+        .expect_err("a stalled set_mode must fail start");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("timed out setting agent mode") && msg.contains("default"),
+        "error should name the mode timeout: {msg}"
+    );
+    let msgs = received(&fx.profile);
+    assert!(
+        calls(&msgs, "session/prompt").is_empty(),
+        "no prompt must be sent when set_mode times out"
+    );
+}

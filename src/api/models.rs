@@ -124,6 +124,31 @@ pub async fn list_models(
                 });
             }
         }
+        // Exact level ids named in the profile's `subscriptions` list, right after this
+        // subscription's plain ids, in the profile's order. Wildcards never list level ids.
+        let prefix = format!("{name}/");
+        let exact_ids: Vec<String> = profile
+            .subscriptions
+            .iter()
+            .filter_map(|p| p.strip_prefix(&prefix))
+            .filter(|id| !id.contains('*') && !id.is_empty())
+            .map(str::to_string)
+            .collect();
+        if !exact_ids.is_empty()
+            && let Some(provider) = state.subscriptions.get(name)
+        {
+            for id in provider.extra_model_ids(&exact_ids).await {
+                let full = format!("{name}/{id}");
+                if profile.allows_subscription(&full) && seen.insert(full.clone()) {
+                    data.push(ModelCard {
+                        id: full,
+                        object: "model".to_string(),
+                        created: now,
+                        owned_by: name.to_string(),
+                    });
+                }
+            }
+        }
     }
 
     // 6. The fallback chains the profile allows, by name.

@@ -53,6 +53,7 @@ struct Fake {
     stdout: std::io::Stdout,
     rx: mpsc::Receiver<Value>,
     sessions_made: usize,
+    set_modes_seen: usize,
     next_request_id: u64,
 }
 
@@ -110,6 +111,7 @@ pub fn run(args: &[String]) -> Result<(), BoxError> {
         stdout: std::io::stdout(),
         rx,
         sessions_made: 0,
+        set_modes_seen: 0,
         next_request_id: 1000,
     };
     fake.main_loop()
@@ -207,6 +209,19 @@ impl Fake {
                         }
                     }),
                 )
+            }
+            "session/set_mode" => {
+                self.set_modes_seen += 1;
+                if self.flags.iter().any(|f| f == "stall-set-mode") {
+                    return Ok(());
+                }
+                let refuse = self.flags.iter().any(|f| f == "refuse-set-mode")
+                    || (self.set_modes_seen == 2 && self.flags.iter().any(|f| f == "refuse-second-set-mode"));
+                if refuse {
+                    self.respond_error(&id, -32000, "mode rejected")
+                } else {
+                    self.respond(&id, json!({}))
+                }
             }
             "session/set_model" | "session/close" => self.respond(&id, json!({})),
             "session/prompt" => self.prompt(&id, &params),

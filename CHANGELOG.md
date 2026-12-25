@@ -4,6 +4,30 @@
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-25
+Choose how hard a subscription model thinks, in its id or from your app. The gateway now sets the AGY agent's permission
+mode itself.
+
+### Added
+- **Reasoning effort for Claude subscriptions:** set effort via top-level
+  `reasoning_effort` (`low`, `medium`, `high`, `xhigh`, `max`; `none`, `minimal`, `off` map to
+  `low`) or by naming level ids such as `anthropic/claude-opus-5-5-high` in a profile's
+  `subscriptions` list. The app's field wins over a level in the model id; unsupported levels step
+  down using the provider's model capabilities.
+- **Dashboard & traffic log:** provider attempts now record optional `effort`,
+  `effort_from`, `effort_asked`, and `effort_in_id` fields and show a single `Effort: ...` line in
+  the request view.
+
+### Changed
+- **Antigravity level ids follow `reasoning_effort`:** when `reasoning_effort` is set on an
+  Antigravity id ending in `-low`, `-medium`, `-high`, `-xhigh`, or `-max`, the gateway selects the
+  nearest allowed sibling id in the provider's catalog.
+
+### Fixed
+- **AGY agent mode:** the AGY adapter now sends `session/set_mode {"modeId": "default"}`
+  after every `session/new` (at start and new context) and fails if rejected or timed out, instead
+  of relying on AGY's own default.
+
 ## [0.18.0] - 2026-12-25
 You can sign in on the dashboard's locked page, so it can stay pinned in your browser.
 

@@ -2,6 +2,7 @@
 
 pub mod anthropic;
 pub mod antigravity;
+pub mod effort;
 pub mod oauth;
 
 use std::collections::BTreeMap;
@@ -16,7 +17,7 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
 use crate::api::errors::OpenAiErrorResponse;
-use crate::config::{Config, SubscriptionKind};
+use crate::config::{Config, ProfileConfig, SubscriptionKind};
 use crate::secret::SecretVault;
 use crate::traffic::http::UpstreamCapture;
 
@@ -148,6 +149,14 @@ pub trait SubscriptionProvider: Send + Sync {
     /// Model IDs exposed by this subscription (without the `<name>/` prefix).
     async fn model_ids(&self) -> Vec<String>;
 
+    /// Extra exact model IDs (e.g. effort-level ids) that this provider resolves beyond `model_ids()`.
+    ///
+    /// Called with exact `<model_id>` entries named in a profile's `subscriptions` list
+    /// (never wildcards). Results preserve input order and honour the subscription's `models` filter.
+    async fn extra_model_ids(&self, _exact_ids: &[String]) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Attempt a chat completion, returning before any reply byte is relayed.
     async fn attempt(&self, model_id: &str, req: SubscriptionRequest<'_>) -> SubscriptionAttempt;
 
@@ -159,6 +168,18 @@ pub trait SubscriptionProvider: Send + Sync {
         _capture: UpstreamCapture,
     ) -> SubscriptionAttempt {
         self.attempt(model_id, req).await
+    }
+
+    /// Attempt a chat completion with access to the caller's profile allowlist
+    /// (used by Antigravity so sibling effort-level switches obey `allows_subscription`).
+    async fn attempt_with_profile(
+        &self,
+        model_id: &str,
+        req: SubscriptionRequest<'_>,
+        _profile: &ProfileConfig,
+        capture: UpstreamCapture,
+    ) -> SubscriptionAttempt {
+        self.attempt_with_capture(model_id, req, capture).await
     }
 
     /// Query current subscription usage/quota windows (or cached fallback on 429).
@@ -289,6 +310,45 @@ impl SubscriptionRegistry {
         deadline: Duration,
         capture: UpstreamCapture,
     ) -> Response {
+        self.chat_with_profile_inner(name, model_id, profile_name, None, raw_body, deadline, capture)
+            .await
+    }
+
+    /// Execute a chat completion against subscription `name` with profile allowlist awareness.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn chat_with_profile_and_capture(
+        &self,
+        name: &str,
+        model_id: &str,
+        profile_name: &str,
+        profile: &ProfileConfig,
+        raw_body: &[u8],
+        deadline: Duration,
+        capture: UpstreamCapture,
+    ) -> Response {
+        self.chat_with_profile_inner(
+            name,
+            model_id,
+            profile_name,
+            Some(profile),
+            raw_body,
+            deadline,
+            capture,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn chat_with_profile_inner(
+        &self,
+        name: &str,
+        model_id: &str,
+        profile_name: &str,
+        profile: Option<&ProfileConfig>,
+        raw_body: &[u8],
+        deadline: Duration,
+        capture: UpstreamCapture,
+    ) -> Response {
         let Some(provider) = self.providers.get(name) else {
             return OpenAiErrorResponse::model_not_found(format!(
                 "The model '{name}/{model_id}' does not exist"
@@ -296,17 +356,23 @@ impl SubscriptionRegistry {
             .into_response();
         };
         let started = Instant::now();
-        let attempt = provider
-            .attempt_with_capture(
-                model_id,
-                SubscriptionRequest {
-                    profile_name,
-                    raw_body,
-                    deadline,
-                },
-                capture.clone(),
-            )
-            .await;
+        let req = SubscriptionRequest {
+            profile_name,
+            raw_body,
+            deadline,
+        };
+        let attempt = match profile {
+            Some(p) => {
+                provider
+                    .attempt_with_profile(model_id, req, p, capture.clone())
+                    .await
+            }
+            None => {
+                provider
+                    .attempt_with_capture(model_id, req, capture.clone())
+                    .await
+            }
+        };
         capture.flush_deferred(None);
         tracing::debug!(
             subscription = name,

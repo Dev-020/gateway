@@ -688,6 +688,36 @@ impl Passthrough {
         deadline: Duration,
         capture: UpstreamCapture,
     ) -> Response {
+        self.chain_with_profile_and_capture(
+            chain_name,
+            chain,
+            upstreams,
+            subscriptions,
+            profile_name,
+            None,
+            body,
+            client_headers,
+            deadline,
+            capture,
+        )
+        .await
+    }
+
+    /// Run a fallback chain with profile allowlist awareness for subscription entries.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn chain_with_profile_and_capture(
+        &self,
+        chain_name: &str,
+        chain: &ChainConfig,
+        upstreams: &std::collections::BTreeMap<String, UpstreamConfig>,
+        subscriptions: &SubscriptionRegistry,
+        profile_name: &str,
+        profile: Option<&crate::config::ProfileConfig>,
+        body: &[u8],
+        client_headers: &HeaderMap,
+        deadline: Duration,
+        capture: UpstreamCapture,
+    ) -> Response {
         let now = (self.clock)();
         let cooldown = Duration::from_secs(chain.cooldown_seconds);
         let ready: Vec<usize> = {
@@ -766,17 +796,15 @@ impl Passthrough {
             if let Some(sub) = subscriptions.get(name) {
                 capture.flush_deferred(Some(name));
                 let started = Instant::now();
-                let attempt = sub
-                    .attempt_with_capture(
-                        model_id,
-                        SubscriptionRequest {
-                            profile_name,
-                            raw_body: body,
-                            deadline,
-                        },
-                        capture.clone(),
-                    )
-                    .await;
+                let req = SubscriptionRequest {
+                    profile_name,
+                    raw_body: body,
+                    deadline,
+                };
+                let attempt = match profile {
+                    Some(p) => sub.attempt_with_profile(model_id, req, p, capture.clone()).await,
+                    None => sub.attempt_with_capture(model_id, req, capture.clone()).await,
+                };
                 let status = attempt.status();
                 tracing::debug!(
                     chain = chain_name,
